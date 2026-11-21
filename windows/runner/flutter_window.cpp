@@ -2,6 +2,9 @@
 
 #include <optional>
 
+#include <printing/printing_plugin.h>
+#include <share_plus/share_plus_windows_plugin_c_api.h>
+
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -24,7 +27,16 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
-  RegisterPlugins(flutter_controller_->engine());
+
+  // Sur Windows, seuls les plugins d'export sont enregistres. local_auth,
+  // url_launcher et flutter_secure_storage provoquent des corruptions de tas
+  // intermittentes (0xc0000374 dans ntdll.dll) avec ce moteur Flutter.
+  PrintingPluginRegisterWithRegistrar(
+      flutter_controller_->engine()->GetRegistrarForPlugin("PrintingPlugin"));
+  SharePlusWindowsPluginCApiRegisterWithRegistrar(
+      flutter_controller_->engine()->GetRegistrarForPlugin(
+          "SharePlusWindowsPluginCApi"));
+
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -43,18 +55,15 @@ void FlutterWindow::OnDestroy() {
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
-
-  Win32Window::OnDestroy();
 }
 
-LRESULT
-FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
-                              WPARAM const wparam,
-                              LPARAM const lparam) noexcept {
+LRESULT FlutterWindow::MessageHandler(HWND window, UINT const message,
+                                      WPARAM const wparam,
+                                      LPARAM const lparam) noexcept {
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
-        flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
+        flutter_controller_->HandleTopLevelWindowProc(window, message, wparam,
                                                       lparam);
     if (result) {
       return *result;
@@ -67,5 +76,5 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
   }
 
-  return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  return Win32Window::MessageHandler(window, message, wparam, lparam);
 }

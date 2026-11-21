@@ -16,6 +16,10 @@ class BiometrieService {
   /// Types biometriques actuellement disponibles sur l'appareil.
   Future<List<BiometricType>> typesDisponibles() async {
     try {
+      // Le plugin local_auth_windows interroge UIAutomation/Windows Hello et
+      // provoque un plantage natif (heap corruption) au demarrage sur certaines
+      // configurations. La biometrie reste activee sur mobile.
+      if (defaultTargetPlatform == TargetPlatform.windows) return const [];
       if (!await _auth.isDeviceSupported()) return const [];
       return await _auth.getAvailableBiometrics();
     } catch (e) {
@@ -34,6 +38,10 @@ class BiometrieService {
         'Confirmez votre identite pour vous connecter a GPM-2EBC.',
   }) async {
     _derniereErreur = null;
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      _derniereErreur = 'Reconnaissance indisponible sur Windows.';
+      return false;
+    }
     try {
       return await _auth.authenticate(
         localizedReason: raison,
