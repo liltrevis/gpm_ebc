@@ -78,11 +78,13 @@ const List<List<String>> kPostes = [
 ];
 
 /// Utilisateurs de demonstration [username, nomComplet, motDePasse, roleCode,
-/// codeSection]. Le peloton (section) ne concerne que les Chefs de Peloton.
+/// codeSection]. Seuls les officiers peuvent administrer : cmd est le
+/// commandant (Peloton Cmd), les autres comptes sont des chefs de peloton.
+/// Les comptes sans officier sont desactives par la normalisation v25.
 const List<List<String>> kUsers = [
   ['admin', 'MDC KOUKOUGNON GBEYERE', 'admin123', 'CMD_ESC', ''],
-  ['cmd', 'CNE KOFFI KPANGNI OSKINS PRIVAT', 'cmd123', 'CMD_ESC', ''],
-  ['rh', 'SLT ALLECHI KAUDJIS', 'rh123', 'CMD_ESC', ''],
-  ['armurier', 'LTN MAMBO GUY LEROY', 'arm123', 'CHEF_PEL', 'S2'],
+  ['cmd', 'CNE KOFFI KPANGNI OSKINS PRIVAT', 'cmd123', 'CMD_ESC', 'EM'],
+  ['rh', 'LTN ALLECHI KAUDJIS LILIAN TREVIS', 'rh123', 'CHEF_PEL', 'S2'],
+  ['armurier', 'LTN MAMBO GUY LEROY', 'arm123', 'CHEF_PEL', 'S1'],
   ['section', 'LTN DOSSOU PIERRE', 'sec123', 'CHEF_PEL', 'S1'],
 ];

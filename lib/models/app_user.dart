@@ -8,7 +8,8 @@ class AppUser {
   final String roleCode;
   final int? militaireId;
 
-  /// Peloton (section) rattache a un Chef de Peloton (null pour le Commandant).
+  /// Peloton (section) rattache au compte. Le Commandant est rattache au
+  /// Peloton Cmd (EM) mais garde un acces global a l'escadron.
   final int? sectionId;
   final bool actif;
   final String? derniereConnexion;

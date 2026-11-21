@@ -88,6 +88,43 @@ LEFT JOIN statut st ON st.id = (
     return rows.map(Personnel.fromMap).toList();
   }
 
+  /// Officiers actifs, du grade le plus eleve au plus bas.
+  /// Sert aux nominations (commandant et chefs de peloton).
+  Future<List<Personnel>> officiers({int? sectionId}) async {
+    final where = <String>["p.actif = 1", "c.code = 'OFF'"];
+    final args = <Object?>[];
+    if (sectionId != null) {
+      where.add('ao.section_id = ?');
+      args.add(sectionId);
+    }
+    final rows = await db.rawQuery(
+      '$_select WHERE ${where.join(' AND ')} '
+      'ORDER BY g.ordre DESC, p.nom_prenoms ASC',
+      args,
+    );
+    return rows.map(Personnel.fromMap).toList();
+  }
+
+  /// Attribue une fonction a un militaire, en conservant son peloton courant
+  /// sauf si [sectionId] est fourni (cas d'une nomination dans un autre peloton).
+  Future<void> definirFonction(
+    int militaireId,
+    int fonctionId, {
+    int? sectionId,
+    int? utilisateurId,
+    String? utilisateurNom,
+  }) async {
+    await mettreAJourAffectation(
+      ids: [militaireId],
+      setSection: sectionId != null,
+      sectionId: sectionId,
+      setFonction: true,
+      fonctionId: fonctionId,
+      utilisateurId: utilisateurId,
+      utilisateurNom: utilisateurNom,
+    );
+  }
+
   Future<int> creer(
     Personnel p, {
     int? sectionId,

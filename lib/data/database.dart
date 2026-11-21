@@ -15,7 +15,7 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
-  static const int _version = 24;
+  static const int _version = 25;
   static const String _dbName = 'gpm_ebc.db';
 
   /// Version courante du schema (utilisee pour valider une sauvegarde).
@@ -301,6 +301,13 @@ LEFT JOIN statut st ON st.id = s.statut_id
             }
           }
           await _backfillAffectations(db);
+        }
+        // v25 : administration reserve aux officiers. Le commandant est
+        // l'officier au grade le plus eleve, rattache au Peloton Cmd (EM) ;
+        // les autres officiers sont chefs de peloton par defaut et leur
+        // fonction est synchronisee dans la rubrique "fonction".
+        if (oldVersion < 25) {
+          await _normaliserAdministration(db);
         }
         // v15 : nom libre d'un service (type "Autre service").
         if (oldVersion < 15) {
@@ -610,6 +617,204 @@ LEFT JOIN statut st ON st.id = s.statut_id
     }
   }
 
+  /// Met a jour l'affectation organique (peloton et fonction) d'un militaire.
+  Future<void> _assignerAffectation(
+    Database db,
+    int militaireId,
+    int? sectionId,
+    int fonctionId,
+  ) async {
+    final rows = await db.query('affectation_organique',
+        columns: ['id'],
+        where: 'militaire_id = ? AND actif = 1',
+        whereArgs: [militaireId],
+        limit: 1);
+    final now = DateTime.now().toIso8601String();
+    if (rows.isEmpty) {
+      await db.insert('affectation_organique', {
+        'militaire_id': militaireId,
+        'section_id': sectionId,
+        'fonction_id': fonctionId,
+        'date_debut': now,
+        'actif': 1,
+      });
+      return;
+    }
+    await db.update(
+      'affectation_organique',
+      {
+        'fonction_id': fonctionId,
+        if (sectionId != null) 'section_id': sectionId,
+      },
+      where: 'id = ?',
+      whereArgs: [rows.first['id']],
+    );
+  }
+
+  /// Normalise l'administration apres une mise a jour ou un seed.
+  /// - commandant : officier au grade le plus eleve, Peloton Cmd (EM),
+  ///   fonction "Commandant d'unite" ;
+  /// - autres officiers : chefs de peloton (fonction "Chef de peloton") ;
+  /// - anciens titulaires : fonction "Militaire" ;
+  /// - comptes sans officier : desactives.
+  Future<void> _normaliserAdministration(Database db) async {
+    final officiers = await db.rawQuery('''
+SELECT p.id, p.nom_prenoms, g.code AS grade_code, g.ordre AS grade_ordre,
+       sec.code AS section_code, sec.id AS section_id
+FROM personnel p
+JOIN grade g ON g.id = p.grade_id
+LEFT JOIN categorie c ON c.id = p.categorie_id
+LEFT JOIN affectation_organique ao ON ao.militaire_id = p.id AND ao.actif = 1
+LEFT JOIN section sec ON sec.id = ao.section_id
+WHERE p.actif = 1 AND (c.code = 'OFF' OR g.ordre < 100)
+ORDER BY g.ordre DESC, p.id ASC
+''');
+    if (officiers.isEmpty) return;
+
+    final sectionIds = await _idMap(db, 'section');
+    final fonctionIds = await _idMap(db, 'fonction');
+    final emId = sectionIds['EM'];
+    final commandantFonctionId = fonctionIds['CMD_UNITE'];
+    final chefFonctionId = fonctionIds['CMD_SECTION'];
+    final militaireFonctionId = fonctionIds['MILITAIRE'];
+    if (emId == null ||
+        commandantFonctionId == null ||
+        chefFonctionId == null ||
+        militaireFonctionId == null) {
+      return;
+    }
+
+    final commandant = officiers.first;
+    final commandantId = commandant['id'] as int;
+    final titulaires = <int>{commandantId};
+
+    for (final o in officiers) {
+      final id = o['id'] as int;
+      final estCommandant = id == commandantId;
+      final sectionCode = o['section_code'] as String?;
+      final estChef = !estCommandant && sectionCode != null && sectionCode != 'EM';
+      if (estChef) titulaires.add(id);
+      await _assignerAffectation(
+        db,
+        id,
+        estCommandant ? emId : o['section_id'] as int?,
+        estCommandant
+            ? commandantFonctionId
+            : (estChef ? chefFonctionId : militaireFonctionId),
+      );
+    }
+
+    // Degage les anciens titulaires (y compris les non-officiers) qui ne sont
+    // plus commandant ni chef de peloton.
+    final anciensTitulaires = await db.rawQuery('''
+SELECT DISTINCT ao.militaire_id
+FROM affectation_organique ao
+JOIN fonction f ON f.id = ao.fonction_id
+WHERE ao.actif = 1 AND f.code IN ('CMD_UNITE', 'CMD_SECTION')
+''');
+    for (final row in anciensTitulaires) {
+      final id = row['militaire_id'] as int?;
+      if (id != null && !titulaires.contains(id)) {
+        await _assignerAffectation(db, id, null, militaireFonctionId);
+      }
+    }
+
+    final utilisateurs = await db.query('utilisateur', orderBy: 'id ASC');
+    if (utilisateurs.isEmpty) return;
+    final parId = <int, Map<String, Object?>>{
+      for (final o in officiers) o['id'] as int: o,
+    };
+
+    int? commandantUserId;
+    for (final u in utilisateurs) {
+      if ((u['username'] as String?)?.toLowerCase() == 'cmd') {
+        commandantUserId = u['id'] as int;
+        break;
+      }
+    }
+    commandantUserId ??= utilisateurs.firstWhere(
+      (u) => u['role_code'] == RoleCode.cmdEscadron,
+      orElse: () => utilisateurs.first,
+    )['id'] as int;
+
+    Map<String, Object?>? officierParJeton(String jeton) {
+      final j = jeton.toUpperCase();
+      for (final o in officiers) {
+        if (((o['nom_prenoms'] as String?) ?? '').toUpperCase().contains(j)) {
+          return o;
+        }
+      }
+      return null;
+    }
+
+    Map<String, Object?>? officierParNom(String nomComplet) {
+      final nom = (nomComplet.isEmpty
+              ? ''
+              : nomComplet.toUpperCase().replaceFirst(
+                  RegExp(r'^(SLT|LTN|CNE|CDT|LCL|COL|COLM|MDL|MDC|ADT|ADC|ACM)\s+'),
+                  ''))
+          .trim();
+      if (nom.isEmpty) return null;
+      for (final o in officiers) {
+        final candidat = ((o['nom_prenoms'] as String?) ?? '').toUpperCase();
+        if (candidat.contains(nom) || nom.contains(candidat)) return o;
+      }
+      return null;
+    }
+
+    final dejaUtilises = <int>{commandantId};
+    for (final u in utilisateurs) {
+      final uid = u['id'] as int;
+      final estCommandantUser = uid == commandantUserId;
+      final username = (u['username'] as String?)?.toLowerCase() ?? '';
+      final linkedId = u['militaire_id'] as int?;
+      Map<String, Object?>? officier;
+      if (estCommandantUser) {
+        officier = commandant;
+      } else if (linkedId != null && parId.containsKey(linkedId)) {
+        officier = parId[linkedId];
+      } else if (username == 'rh') {
+        officier = officierParJeton('ALLECHI');
+      } else if (username == 'armurier') {
+        officier = officierParJeton('MAMBO');
+      } else {
+        officier = officierParNom((u['nom_complet'] as String?) ?? '');
+      }
+
+      if (officier == null) {
+        await db.update('utilisateur', {'actif': 0},
+            where: 'id = ?', whereArgs: [uid]);
+        continue;
+      }
+      final oid = officier['id'] as int;
+      if (!estCommandantUser) {
+        if (dejaUtilises.contains(oid)) {
+          await db.update('utilisateur', {'actif': 0},
+              where: 'id = ?', whereArgs: [uid]);
+          continue;
+        }
+        dejaUtilises.add(oid);
+      }
+
+      final libelle = '${officier['grade_code'] ?? ''} ${officier['nom_prenoms'] ?? ''}'
+          .trim();
+      await db.update(
+        'utilisateur',
+        {
+          'role_code': estCommandantUser
+              ? RoleCode.cmdEscadron
+              : RoleCode.chefPeloton,
+          'nom_complet': libelle,
+          'militaire_id': oid,
+          'section_id': estCommandantUser ? emId : officier['section_id'] as int?,
+          'actif': 1,
+        },
+        where: 'id = ?',
+        whereArgs: [uid],
+      );
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Seed
   // ---------------------------------------------------------------------------
@@ -796,6 +1001,7 @@ LEFT JOIN statut st ON st.id = s.statut_id
         'created_at': now,
       });
     }
+    await _normaliserAdministration(db);
 
     // Service du jour (garde) affecte a 8 militaires disponibles
     final dispo = await db.query(

@@ -46,6 +46,29 @@ class UtilisateurRepository {
     );
   }
 
+  /// Nomme un officier : role, identite affichee, militaire rattache et peloton.
+  /// Le commandant est rattache au Peloton Cmd (EM) tout en gardant un acces
+  /// global a l'escadron.
+  Future<void> modifierNomination(
+    int id, {
+    required String roleCode,
+    required String nomComplet,
+    required int militaireId,
+    int? sectionId,
+  }) async {
+    await db.update(
+      'utilisateur',
+      {
+        'role_code': roleCode,
+        'nom_complet': nomComplet,
+        'militaire_id': militaireId,
+        'section_id': sectionId,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
   Future<int> creer({
     required String username,
     required String nomComplet,
