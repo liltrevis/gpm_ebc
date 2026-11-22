@@ -16,6 +16,7 @@ import '../services/pdf_service.dart';
 import '../services/word_service.dart';
 // Armement desactive
 // import 'armement_screen.dart';
+import 'etats_screen.dart';
 import 'service_form_screen.dart';
 
 /// Ouvre l'onglet Effectifs avec un filtre optionnel.
@@ -28,12 +29,10 @@ typedef OuvrirEffectif = void Function({
 /// Tableau de bord du Commandant.
 class DashboardScreen extends StatefulWidget {
   final OuvrirEffectif onOuvrirEffectif;
-  final VoidCallback onOuvrirServices;
 
   const DashboardScreen({
     super.key,
     required this.onOuvrirEffectif,
-    required this.onOuvrirServices,
   });
 
   @override
@@ -182,11 +181,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             spacing: 12,
             runSpacing: 12,
             children: [
-              if (auth.peut('service.read'))
+              if (auth.peut('rapport.create'))
                 FilledButton.icon(
-                  onPressed: widget.onOuvrirServices,
-                  icon: const Icon(Icons.event_note),
-                  label: const Text('Volet services'),
+                  onPressed: () async {
+                    final cree = await ouvrirCreationEtat(context);
+                    if (cree && mounted) {
+                      context.read<DashboardProvider>().charger();
+                    }
+                  },
+                  icon: const Icon(Icons.playlist_add),
+                  label: const Text('Creer un etat'),
                 ),
               if (auth.peut('service.create') &&
                   autorisations.autorisePour(auth.user, AutorisationCode.service))

@@ -15,6 +15,44 @@ import '../providers/referentiel_provider.dart';
 import '../widgets/colonnes_etat_dialog.dart';
 import 'etat_liste_screen.dart';
 
+/// Ouvre le meme parcours de creation d'etat depuis l'onglet Etats ou depuis
+/// un raccourci du tableau de bord. Retourne true si un etat a ete cree.
+Future<bool> ouvrirCreationEtat(BuildContext context) async {
+  final mode = await showModalBottomSheet<ModeEtat>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('Créer un état',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.playlist_add),
+            title: const Text('Liste'),
+            subtitle:
+                const Text('Sélection libre du personnel, avec nom de la liste'),
+            onTap: () => Navigator.pop(ctx, ModeEtat.liste),
+          ),
+          ListTile(
+            leading: const Icon(Icons.swap_horiz),
+            title: const Text('Changement de position'),
+            subtitle: const Text('Conserve la configuration actuelle'),
+            onTap: () => Navigator.pop(ctx, ModeEtat.position),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (mode == null) return false;
+  final cree = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(builder: (_) => EtatListeScreen(mode: mode)),
+  );
+  return cree ?? false;
+}
+
 /// Onglet "Etats" : creation, consultation et exports (PDF / Excel).
 class EtatsScreen extends StatefulWidget {
   const EtatsScreen({super.key});
@@ -42,39 +80,7 @@ class _EtatsScreenState extends State<EtatsScreen> {
   }
 
   Future<void> _creerEtat() async {
-    final mode = await showModalBottomSheet<ModeEtat>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('Créer un état',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            ListTile(
-              leading: const Icon(Icons.playlist_add),
-              title: const Text('Liste'),
-              subtitle:
-                  const Text('Sélection libre du personnel, avec nom de la liste'),
-              onTap: () => Navigator.pop(ctx, ModeEtat.liste),
-            ),
-            ListTile(
-              leading: const Icon(Icons.swap_horiz),
-              title: const Text('Changement de position'),
-              subtitle: const Text('Conserve la configuration actuelle'),
-              onTap: () => Navigator.pop(ctx, ModeEtat.position),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (mode == null) return;
-    final cree = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => EtatListeScreen(mode: mode)),
-    );
-    if (cree == true) await _charger();
+    if (await ouvrirCreationEtat(context)) await _charger();
   }
 
   @override
