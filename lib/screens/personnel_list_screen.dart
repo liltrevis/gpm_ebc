@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants.dart';
+import '../core/effectifs.dart';
 import '../core/theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/autorisation_provider.dart';
 import '../providers/personnel_provider.dart';
 import '../providers/referentiel_provider.dart';
+import '../widgets/effectifs_badge.dart';
 import '../widgets/position_editeur.dart';
 import 'modifier_groupe_screen.dart';
 import 'personnel_detail_screen.dart';
@@ -43,6 +45,7 @@ class _PersonnelListScreenState extends State<PersonnelListScreen> {
     final ref = context.watch<ReferentielProvider>();
     final auth = context.watch<AuthProvider>();
     final autorisations = context.watch<AutorisationProvider>();
+    final effectifs = EffectifsResume.from(prov.liste);
 
     return Scaffold(
       floatingActionButton: auth.peut('personnel.create')
@@ -141,37 +144,47 @@ class _PersonnelListScreenState extends State<PersonnelListScreen> {
                 ),
                 const SizedBox(height: 8),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: _ouvrirTri,
-                      icon: const Icon(Icons.sort, size: 16),
-                      label: Text(
-                        prov.trisEffectif.isEmpty
-                            ? 'Trier par'
-                            : 'Tri : ${prov.trisEffectif.map(_libelleTri).join(' > ')}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    Flexible(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _ouvrirTri,
+                            icon: const Icon(Icons.sort, size: 16),
+                            label: Text(
+                              prov.trisEffectif.isEmpty
+                                  ? 'Trier par'
+                                  : 'Tri : ${prov.trisEffectif.map(_libelleTri).join(' > ')}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _ouvrirCategorie,
+                            icon: const Icon(Icons.filter_list, size: 16),
+                            label: const Text('Afficher',
+                                style: TextStyle(fontSize: 12)),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: _ouvrirCategorie,
-                      icon: const Icon(Icons.filter_list, size: 16),
-                      label: const Text('Afficher',
-                          style: TextStyle(fontSize: 12)),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
+                    EffectifsBadge(resume: effectifs),
                   ],
                 ),
               ],

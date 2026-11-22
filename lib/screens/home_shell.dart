@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/effectifs.dart';
 import '../providers/auth_provider.dart';
 import '../providers/autorisation_provider.dart';
 import '../providers/dashboard_provider.dart';
@@ -68,8 +67,6 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final personnel = context.watch<PersonnelProvider>();
-    final effectifs = EffectifsResume.from(personnel.liste);
     final pages = [
       DashboardScreen(
         onOuvrirEffectif: _ouvrirEffectif,
@@ -88,12 +85,6 @@ class _HomeShellState extends State<HomeShell> {
             Text(_titres[_index]),
           ],
         ),
-        actions: _index == 1
-            ? [
-                _EffectifsBadge(resume: effectifs),
-                const SizedBox(width: 8),
-              ]
-            : null,
       ),
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
@@ -134,42 +125,6 @@ class _HomeShellState extends State<HomeShell> {
               selectedIcon: Icon(Icons.more_horiz),
               label: 'Plus'),
         ],
-      ),
-    );
-  }
-}
-
-/// Compteur affiche en haut a droite de l'onglet Effectifs.
-class _EffectifsBadge extends StatelessWidget {
-  final EffectifsResume resume;
-
-  const _EffectifsBadge({required this.resume});
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'X : Officiers - Y : Sous-officiers - Z : Militaires du rang',
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.secondaryContainer,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              'TOTAL ${resume.total}',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              'X ${resume.x}   Y ${resume.y}   Z ${resume.z}',
-              style: const TextStyle(fontSize: 11),
-            ),
-          ],
-        ),
       ),
     );
   }
