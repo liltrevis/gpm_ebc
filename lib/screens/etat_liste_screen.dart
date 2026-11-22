@@ -172,7 +172,7 @@ class _EtatListeScreenState extends State<EtatListeScreen> {
     var n = 0;
     for (var j = 0; j <= index; j++) {
       if (_exclus.contains(j)) continue;
-      if (_estListe && !_dansCategorie(_membres[j])) continue;
+      if (!_dansCategorie(_membres[j])) continue;
       n++;
     }
     return n;
@@ -182,7 +182,7 @@ class _EtatListeScreenState extends State<EtatListeScreen> {
     final res = <Personnel>[];
     for (var i = 0; i < _membres.length; i++) {
       if (_exclus.contains(i)) continue;
-      if (_estListe && !_dansCategorie(_membres[i])) continue;
+      if (!_dansCategorie(_membres[i])) continue;
       res.add(_membres[i]);
     }
     return res;
@@ -207,7 +207,7 @@ class _EtatListeScreenState extends State<EtatListeScreen> {
     var n = 0;
     for (var i = 0; i < _membres.length; i++) {
       if (_exclus.contains(i)) continue;
-      if (_estListe && !_dansCategorie(_membres[i])) continue;
+      if (!_dansCategorie(_membres[i])) continue;
       n++;
       res.add(concernesDepuisPersonnel(
         _membres[i],
@@ -503,25 +503,23 @@ class _EtatListeScreenState extends State<EtatListeScreen> {
                           ),
                         ],
                       ],
-                      if (_estListe) ...[
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          onPressed: _ouvrirCategorie,
-                          icon: const Icon(Icons.filter_list, size: 16),
-                          label: Text(
-                            _categorieAffichage == null
-                                ? 'Afficher'
-                                : 'Afficher : ${kCategories[_categorieAffichage] ?? _categorieAffichage}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _ouvrirCategorie,
+                        icon: const Icon(Icons.filter_list, size: 16),
+                        label: Text(
+                          _categorieAffichage == null
+                              ? 'Afficher'
+                              : 'Afficher : ${kCategories[_categorieAffichage] ?? _categorieAffichage}',
+                          style: const TextStyle(fontSize: 12),
                         ),
-                      ],
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
                       const SizedBox(height: 12),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
