@@ -3,13 +3,18 @@ import 'package:provider/provider.dart';
 
 import '../core/autorisations.dart';
 import '../core/format.dart';
+import '../core/rbac.dart';
 import '../core/theme.dart';
+import '../models/document_dossier.dart';
 import '../models/personnel.dart';
 import '../providers/auth_provider.dart';
 import '../providers/autorisation_provider.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/dossier_suivi_provider.dart';
 import '../providers/personnel_provider.dart';
 import '../providers/referentiel_provider.dart';
+import '../services/dossier_pdf_service.dart';
+import '../services/export_document.dart';
 import '../widgets/dossier_suivi_sections.dart';
 import '../widgets/position_editeur.dart';
 import 'personnel_form_screen.dart';
@@ -26,6 +31,7 @@ class PersonnelDetailScreen extends StatefulWidget {
 class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
   Personnel? _p;
   bool _loading = true;
+  bool _production = false;
 
   @override
   void initState() {
@@ -44,6 +50,120 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Production de documents
+  // ---------------------------------------------------------------------------
+  Widget _boutonProduire(BuildContext context) {
+    final couleur =
+        Theme.of(context).appBarTheme.foregroundColor ?? Colors.white;
+    final peutMedical = context.read<AuthProvider>().peut(Perm.dossierMedical);
+    return PopupMenuButton<DocumentDossier>(
+      tooltip: 'Produire un document',
+      enabled: !_production,
+      onSelected: _produire,
+      itemBuilder: (ctx) => [
+        for (final document in DocumentDossier.values)
+          if (peutMedical || !documentMedical(document))
+            PopupMenuItem<DocumentDossier>(
+              value: document,
+              height: 58,
+              child: Row(
+                children: [
+                  Icon(_iconeDocument(document), size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(kLibellesDocuments[document] ?? document.name),
+                        Text(
+                          kDescriptionsDocuments[document] ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(ctx).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.description_outlined, color: couleur),
+            const SizedBox(width: 6),
+            Text('Produire', style: TextStyle(color: couleur)),
+            Icon(Icons.arrow_drop_down, color: couleur),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _iconeDocument(DocumentDossier document) {
+    switch (document) {
+      case DocumentDossier.ficheSuivi:
+        return Icons.folder_shared;
+      case DocumentDossier.rapportMhs:
+        return Icons.assignment_ind;
+      case DocumentDossier.ficheNotation:
+        return Icons.star;
+      case DocumentDossier.historiqueMedical:
+        return Icons.local_hospital;
+      case DocumentDossier.relevePunitions:
+        return Icons.gavel;
+      case DocumentDossier.parcoursQualifications:
+        return Icons.route;
+      case DocumentDossier.ficheIndividuelle:
+        return Icons.badge;
+    }
+  }
+
+  Future<void> _produire(DocumentDossier document) async {
+    final p = _p;
+    if (p == null || _production) return;
+    final auth = context.read<AuthProvider>();
+    final provider = context.read<DossierSuiviProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _production = true);
+    try {
+      if (provider.militaireId != p.id || provider.loading) {
+        await provider.charger(p.id!);
+      }
+      final bytes = await DossierPdfService.construire(
+        type: document,
+        personnel: p,
+        parcours: provider.parcours,
+        punitions: provider.punitions,
+        medical: provider.medical,
+        notations: provider.notations,
+        historique: provider.historique,
+        inclureMedical: auth.peut(Perm.dossierMedical),
+      );
+      final exporte = await ExportDocument.pdf(
+        bytes,
+        DossierPdfService.nomFichier(document, p),
+      );
+      messenger.showSnackBar(SnackBar(
+        content: Text(exporte
+            ? '${kLibellesDocuments[document] ?? 'Document'} exporté.'
+            : 'Export annulé.'),
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('Production impossible : $e'),
+        backgroundColor: Colors.red.shade700,
+      ));
+    } finally {
+      if (mounted) setState(() => _production = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
@@ -52,6 +172,8 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
       appBar: AppBar(
         title: Text(_p?.nomPrenoms ?? 'Fiche'),
         actions: [
+          if (_p != null && auth.peut(Perm.dossierRead))
+            _boutonProduire(context),
           if (_p != null && auth.peut('personnel.update'))
             IconButton(
               icon: const Icon(Icons.edit),
@@ -77,6 +199,12 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
               onPressed: _archiver,
             ),
         ],
+        bottom: _production
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(3),
+                child: LinearProgressIndicator(minHeight: 3),
+              )
+            : null,
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
