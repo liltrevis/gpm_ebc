@@ -155,6 +155,52 @@ class DossierSuiviRepository {
       _supprimer('dossier_notation', id, utilisateurId, utilisateurNom);
 
   // ---------------------------------------------------------------------------
+  // Dotation (arme individuelle et tenues possedees)
+  // ---------------------------------------------------------------------------
+  Future<DossierDotation?> dotation(int militaireId) async {
+    final rows = await db.query(
+      'dossier_dotation',
+      where: 'militaire_id = ?',
+      whereArgs: [militaireId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return DossierDotation.fromMap(rows.first);
+  }
+
+  Future<int> enregistrerDotation(
+    DossierDotation entree, {
+    int? utilisateurId,
+    String? utilisateurNom,
+  }) async {
+    var id = entree.id;
+    if (id == null) {
+      final existantes = await db.query(
+        'dossier_dotation',
+        columns: ['id'],
+        where: 'militaire_id = ?',
+        whereArgs: [entree.militaireId],
+        limit: 1,
+      );
+      if (existantes.isNotEmpty) id = existantes.first['id'] as int?;
+    }
+    return _enregistrer(
+      table: 'dossier_dotation',
+      id: id,
+      valeurs: entree.toMap(),
+      utilisateurId: utilisateurId,
+      utilisateurNom: utilisateurNom,
+    );
+  }
+
+  Future<void> supprimerDotation(
+    int id, {
+    int? utilisateurId,
+    String? utilisateurNom,
+  }) =>
+      _supprimer('dossier_dotation', id, utilisateurId, utilisateurNom);
+
+  // ---------------------------------------------------------------------------
   // Historique agrege
   // ---------------------------------------------------------------------------
 

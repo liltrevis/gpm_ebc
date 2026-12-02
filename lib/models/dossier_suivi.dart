@@ -3,6 +3,8 @@
 /// mensuelles.
 library;
 
+import 'dart:convert';
+
 /// Type d'entree du parcours professionnel.
 enum TypeParcours { mission, stage, qualification, activite }
 
@@ -224,9 +226,65 @@ class DossierNotation {
       };
 }
 
+/// Dotation individuelle : arme individuelle et tenues possedees.
+class DossierDotation {
+  int? id;
+  int militaireId;
+
+  /// Numero de l'arme individuelle affectee.
+  String? armeIndividuelle;
+
+  /// Liste des tenues possedees.
+  List<String> tenues;
+
+  DossierDotation({
+    this.id,
+    required this.militaireId,
+    this.armeIndividuelle,
+    List<String>? tenues,
+  }) : tenues = List<String>.from(tenues ?? const []);
+
+  factory DossierDotation.fromMap(Map<String, Object?> m) => DossierDotation(
+        id: m['id'] as int?,
+        militaireId: (m['militaire_id'] as int?) ?? 0,
+        armeIndividuelle: m['arme_individuelle'] as String?,
+        tenues: _tenuesDepuis(m['tenues'] as String?),
+      );
+
+  Map<String, Object?> toMap({bool avecId = false}) => {
+        if (avecId && id != null) 'id': id,
+        'militaire_id': militaireId,
+        'arme_individuelle': armeIndividuelle,
+        'tenues': jsonEncode(tenues),
+      };
+
+  bool get estVide =>
+      (armeIndividuelle ?? '').trim().isEmpty && tenues.isEmpty;
+}
+
+List<String> _tenuesDepuis(String? valeur) {
+  final texte = (valeur ?? '').trim();
+  if (texte.isEmpty) return const [];
+  try {
+    final decode = jsonDecode(texte);
+    if (decode is List) {
+      return decode
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+  } catch (_) {
+    // Ancienne valeur eventuelle : une tenue par ligne.
+  }
+  return texte
+      .split(RegExp(r'\r?\n'))
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .toList();
+}
+
 /// Categorie d'un evenement de l'historique personnel.
 enum CategorieEvenement { parcours, punition, medical, permission, notation }
-
 const Map<CategorieEvenement, String> kCategoriesEvenement = {
   CategorieEvenement.parcours: 'Parcours',
   CategorieEvenement.punition: 'Punition',

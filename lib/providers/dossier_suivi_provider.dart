@@ -18,6 +18,9 @@ class DossierSuiviProvider extends ChangeNotifier {
   List<DossierNotation> notations = [];
   List<EvenementDossier> historique = [];
 
+  /// Dotation individuelle (arme individuelle et tenues).
+  DossierDotation? dotation;
+
   /// Derniere notation connue (maniere habituelle de servir).
   DossierNotation? get derniereNotation =>
       notations.isEmpty ? null : notations.first;
@@ -32,6 +35,7 @@ class DossierSuiviProvider extends ChangeNotifier {
       punitions = await _repo.punitions(id);
       medical = await _repo.medical(id);
       notations = await _repo.notations(id);
+      dotation = await _repo.dotation(id);
       historique = await _repo.historique(id);
     } finally {
       loading = false;
@@ -115,6 +119,26 @@ class DossierSuiviProvider extends ChangeNotifier {
     String? utilisateurNom,
   }) async {
     await _repo.supprimerNotation(id,
+        utilisateurId: utilisateurId, utilisateurNom: utilisateurNom);
+    await _recharger();
+  }
+
+  Future<void> enregistrerDotation(
+    DossierDotation entree, {
+    int? utilisateurId,
+    String? utilisateurNom,
+  }) async {
+    await _repo.enregistrerDotation(entree,
+        utilisateurId: utilisateurId, utilisateurNom: utilisateurNom);
+    await _recharger();
+  }
+
+  Future<void> supprimerDotation(
+    int id, {
+    int? utilisateurId,
+    String? utilisateurNom,
+  }) async {
+    await _repo.supprimerDotation(id,
         utilisateurId: utilisateurId, utilisateurNom: utilisateurNom);
     await _recharger();
   }

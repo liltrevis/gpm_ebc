@@ -105,6 +105,33 @@ void main() {
     });
   });
 
+  group('DossierDotation', () {
+    test('fromMap / toMap conservent l\'arme et les tenues', () {
+      final e = DossierDotation(
+        id: 2,
+        militaireId: 12,
+        armeIndividuelle: 'AK-47 N° 12345',
+        tenues: ['Tenue de combat', 'Tenue de sortie'],
+      );
+      final map = e.toMap(avecId: true);
+      expect(map['tenues'], '["Tenue de combat","Tenue de sortie"]');
+      final relu = DossierDotation.fromMap(map);
+      expect(relu.id, 2);
+      expect(relu.armeIndividuelle, 'AK-47 N° 12345');
+      expect(relu.tenues, ['Tenue de combat', 'Tenue de sortie']);
+      expect(relu.estVide, isFalse);
+    });
+
+    test('les anciennes valeurs texte restent lisibles', () {
+      final d = DossierDotation.fromMap({
+        'militaire_id': 1,
+        'tenues': 'Tenue de combat\nTenue de sortie',
+      });
+      expect(d.tenues, ['Tenue de combat', 'Tenue de sortie']);
+      expect(DossierDotation(militaireId: 1).estVide, isTrue);
+    });
+  });
+
   test('libellePeriode traduit AAAA-MM en mois français', () {
     expect(libellePeriode('2026-03'), 'mars 2026');
     expect(libellePeriode('2026-12'), 'décembre 2026');

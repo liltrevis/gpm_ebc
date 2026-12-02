@@ -15,7 +15,7 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
-  static const int _version = 26;
+  static const int _version = 27;
   static const String _dbName = 'gpm_ebc.db';
 
   /// Version courante du schema (utilisee pour valider une sauvegarde).
@@ -320,6 +320,10 @@ LEFT JOIN statut st ON st.id = s.statut_id
             await db.execute(index);
           }
         }
+        // v27 : dotation individuelle (arme individuelle et tenues possedees).
+        if (oldVersion < 27) {
+          await db.execute(_sqlDossierDotation);
+        }
         // v15 : nom libre d'un service (type "Autre service").
         if (oldVersion < 15) {
           final cols = await db.rawQuery('PRAGMA table_info(service)');
@@ -400,6 +404,13 @@ LEFT JOIN statut st ON st.id = s.statut_id
       'id INTEGER PRIMARY KEY AUTOINCREMENT, militaire_id INTEGER NOT NULL, '
       'periode TEXT, note REAL, appreciation TEXT, forces TEXT, '
       'faiblesses TEXT, evaluateur TEXT, date TEXT, '
+      'created_at TEXT, created_by INTEGER)';
+
+  static const String _sqlDossierDotation =
+      'CREATE TABLE IF NOT EXISTS dossier_dotation('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'militaire_id INTEGER NOT NULL UNIQUE, '
+      'arme_individuelle TEXT, tenues TEXT, '
       'created_at TEXT, created_by INTEGER)';
 
   static const List<String> _indexDossiers = [
@@ -621,6 +632,7 @@ LEFT JOIN statut st ON st.id = s.statut_id
       _sqlDossierPunition,
       _sqlDossierMedical,
       _sqlDossierNotation,
+      _sqlDossierDotation,
       // Tables armement desactivees
       // 'CREATE TABLE type_arme(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, libelle TEXT, calibre TEXT)',
       // 'CREATE TABLE arme(id INTEGER PRIMARY KEY AUTOINCREMENT, numero_serie TEXT UNIQUE, type_arme_id INTEGER, marque TEXT, etat TEXT, localisation TEXT, created_at TEXT, updated_at TEXT)',

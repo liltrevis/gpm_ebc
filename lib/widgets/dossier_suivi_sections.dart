@@ -60,6 +60,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
         else
           _sectionMedicalRefuse(),
         _sectionNotations(provider, peutModifier),
+        _sectionDotation(provider, peutModifier),
         _sectionHistorique(provider),
       ],
     );
@@ -361,6 +362,69 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   }
 
   // ---------------------------------------------------------------------------
+  // Dotation (arme individuelle et tenues)
+  // ---------------------------------------------------------------------------
+  Widget _sectionDotation(
+      DossierSuiviProvider provider, bool peutModifier) {
+    final dotation = provider.dotation;
+    final tenues = dotation?.tenues ?? const <String>[];
+    final arme = (dotation?.armeIndividuelle ?? '').trim();
+    return _carte(
+      titre: 'Dotation',
+      icone: Icons.inventory_2_outlined,
+      peutAjouter: peutModifier,
+      libelleAjouter: dotation == null ? 'Ajouter' : 'Modifier',
+      onAjouter: _formDotation,
+      vide: 'Aucune dotation renseignée.',
+      enfants: dotation == null
+          ? const []
+          : [
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                leading: CircleAvatar(
+                  radius: 16,
+                  child: Icon(Icons.shield_outlined, size: 18),
+                ),
+                title: const Text('Arme individuelle'),
+                subtitle:
+                    Text(arme.isEmpty ? 'Numéro non renseigné' : arme),
+                trailing: peutModifier
+                    ? const Icon(Icons.edit, size: 18)
+                    : null,
+                onTap: peutModifier ? _formDotation : null,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Tenues possédées',
+                        style: Theme.of(context).textTheme.labelLarge),
+                    const SizedBox(height: 6),
+                    if (tenues.isEmpty)
+                      Text('Aucune tenue enregistrée.',
+                          style: Theme.of(context).textTheme.bodySmall)
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final tenue in tenues)
+                            Chip(
+                              avatar: const Icon(Icons.checkroom, size: 16),
+                              label: Text(tenue),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Historique
   // ---------------------------------------------------------------------------
   Widget _sectionHistorique(DossierSuiviProvider provider) {
@@ -406,6 +470,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
     required VoidCallback onAjouter,
     required List<Widget> enfants,
     required String vide,
+    String libelleAjouter = 'Ajouter',
   }) {
     final theme = Theme.of(context);
     return Card(
@@ -428,7 +493,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                     TextButton.icon(
                       onPressed: onAjouter,
                       icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Ajouter'),
+                      label: Text(libelleAjouter),
                     ),
                 ],
               ),
@@ -920,6 +985,133 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
       c.dispose();
     }
     if (enregistre == true) _snack('Notation enregistrée.');
+  }
+
+  Future<void> _formDotation([DossierDotation? entree]) async {
+    final dotation =
+        entree ?? context.read<DossierSuiviProvider>().dotation;
+    final arme =
+        TextEditingController(text: dotation?.armeIndividuelle ?? '');
+    final tenue = TextEditingController();
+    final tenues = <String>[...?dotation?.tenues];
+    String? erreur;
+    final provider = context.read<DossierSuiviProvider>();
+    final auth = context.read<AuthProvider>();
+
+    void ajouterTenue(StateSetter setD) {
+      final valeur = tenue.text.trim();
+      if (valeur.isEmpty) return;
+      if (!tenues.contains(valeur)) {
+        setD(() => tenues.add(valeur));
+      }
+      tenue.clear();
+    }
+
+    final enregistre = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(dotation == null
+              ? 'Nouvelle dotation'
+              : 'Modifier la dotation'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: arme,
+                    decoration: const InputDecoration(
+                      labelText: 'Arme individuelle',
+                      hintText: 'Numéro de l\'arme individuelle',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Tenues possédées',
+                      style: Theme.of(ctx).textTheme.labelLarge),
+                  const SizedBox(height: 6),
+                  if (tenues.isEmpty)
+                    Text('Aucune tenue ajoutée.',
+                        style: Theme.of(ctx).textTheme.bodySmall)
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (var i = 0; i < tenues.length; i++)
+                          InputChip(
+                            label: Text(tenues[i]),
+                            onDeleted: () => setD(() => tenues.removeAt(i)),
+                          ),
+                      ],
+                    ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: tenue,
+                          decoration: const InputDecoration(
+                            labelText: 'Ajouter une tenue',
+                            hintText: 'ex : Tenue de combat',
+                          ),
+                          onSubmitted: (_) => ajouterTenue(setD),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: () => ajouterTenue(setD),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Ajouter'),
+                      ),
+                    ],
+                  ),
+                  if (erreur != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(erreur!,
+                          style: TextStyle(
+                              color: Theme.of(ctx).colorScheme.error)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Annuler')),
+            FilledButton(
+              onPressed: () async {
+                if (arme.text.trim().isEmpty && tenues.isEmpty) {
+                  setD(() => erreur =
+                      'Renseignez l\'arme individuelle ou au moins une tenue.');
+                  return;
+                }
+                await provider.enregistrerDotation(
+                  DossierDotation(
+                    id: dotation?.id,
+                    militaireId: _militaireId,
+                    armeIndividuelle: _texteOuNull(arme.text),
+                    tenues: tenues,
+                  ),
+                  utilisateurId: auth.user?.id,
+                  utilisateurNom: auth.user?.nomComplet,
+                );
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    arme.dispose();
+    tenue.dispose();
+    if (enregistre == true) _snack('Dotation enregistrée.');
   }
 
   // ---------------------------------------------------------------------------
