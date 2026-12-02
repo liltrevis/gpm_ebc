@@ -367,60 +367,58 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   Widget _sectionDotation(
       DossierSuiviProvider provider, bool peutModifier) {
     final dotation = provider.dotation;
-    final tenues = dotation?.tenues ?? const <String>[];
     final arme = (dotation?.armeIndividuelle ?? '').trim();
-    return _carte(
-      titre: 'Dotation',
-      icone: Icons.inventory_2_outlined,
-      peutAjouter: peutModifier,
-      libelleAjouter: dotation == null ? 'Ajouter' : 'Modifier',
-      onAjouter: _formDotation,
-      vide: 'Aucune dotation renseignée.',
-      enfants: dotation == null
-          ? const []
-          : [
-              ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                leading: CircleAvatar(
-                  radius: 16,
-                  child: Icon(Icons.shield_outlined, size: 18),
+    final tenues = dotation?.tenues ?? const <String>[];
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Dotation',
+                      style: theme.textTheme.titleSmall),
                 ),
-                title: const Text('Arme individuelle'),
-                subtitle:
-                    Text(arme.isEmpty ? 'Numéro non renseigné' : arme),
-                trailing: peutModifier
-                    ? const Icon(Icons.edit, size: 18)
-                    : null,
-                onTap: peutModifier ? _formDotation : null,
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Tenues possédées',
-                        style: Theme.of(context).textTheme.labelLarge),
-                    const SizedBox(height: 6),
-                    if (tenues.isEmpty)
-                      Text('Aucune tenue enregistrée.',
-                          style: Theme.of(context).textTheme.bodySmall)
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          for (final tenue in tenues)
-                            Chip(
-                              avatar: const Icon(Icons.checkroom, size: 16),
-                              label: Text(tenue),
-                            ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            ],
+                if (peutModifier)
+                  TextButton.icon(
+                    onPressed: _formDotation,
+                    icon: Icon(
+                        dotation == null ? Icons.add : Icons.edit,
+                        size: 18),
+                    label: Text(dotation == null ? 'Ajouter' : 'Modifier'),
+                  ),
+              ],
+            ),
+            const Divider(),
+            _ligneDotation('Arme individuelle', arme),
+            _ligneDotation(
+              'Tenues',
+              tenues.isEmpty ? '' : tenues.join('\n'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _ligneDotation(String libelle, String valeur) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 150, child: Text(libelle)),
+          Expanded(
+            child: Text(
+              valeur.trim().isEmpty ? '-' : valeur,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -470,7 +468,6 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
     required VoidCallback onAjouter,
     required List<Widget> enfants,
     required String vide,
-    String libelleAjouter = 'Ajouter',
   }) {
     final theme = Theme.of(context);
     return Card(
@@ -493,7 +490,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                     TextButton.icon(
                       onPressed: onAjouter,
                       icon: const Icon(Icons.add, size: 18),
-                      label: Text(libelleAjouter),
+                      label: const Text('Ajouter'),
                     ),
                 ],
               ),
