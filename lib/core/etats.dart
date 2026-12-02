@@ -80,10 +80,15 @@ enum ModeEtat {
 /// Type d'etat historise pour une liste nommee.
 const String kTypeListe = 'LISTE';
 
-/// Libelle affichable du type d'un etat (gere la liste nommee en plus des
-/// 8 positions).
+/// Type d'etat historise pour un etat construit a partir de criteres.
+const String kTypeFiltre = 'FILTRE';
+
+/// Libelle affichable du type d'un etat (gere la liste nommee et le filtre
+/// en plus des 8 positions).
 String etatTypeLibelle(String? type) {
-  if ((type ?? '').toUpperCase() == kTypeListe) return 'Liste';
+  final code = (type ?? '').toUpperCase();
+  if (code == kTypeListe) return 'Liste';
+  if (code == kTypeFiltre) return 'Filtre';
   return etatLibelle(type);
 }
 

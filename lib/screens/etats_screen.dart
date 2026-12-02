@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/colonnes_etat.dart';
+import '../core/criteres_personnel.dart';
 import '../core/etats.dart';
 import '../core/format.dart';
 import '../services/excel_service.dart';
@@ -13,12 +14,13 @@ import '../providers/auth_provider.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/referentiel_provider.dart';
 import '../widgets/colonnes_etat_dialog.dart';
+import 'etat_filtre_screen.dart';
 import 'etat_liste_screen.dart';
 
 /// Ouvre le meme parcours de creation d'etat depuis l'onglet Etats ou depuis
 /// un raccourci du tableau de bord. Retourne true si un etat a ete cree.
 Future<bool> ouvrirCreationEtat(BuildContext context) async {
-  final mode = await showModalBottomSheet<ModeEtat>(
+  final choix = await showModalBottomSheet<String>(
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(
@@ -34,19 +36,33 @@ Future<bool> ouvrirCreationEtat(BuildContext context) async {
             title: const Text('Liste'),
             subtitle:
                 const Text('Sélection libre du personnel, avec nom de la liste'),
-            onTap: () => Navigator.pop(ctx, ModeEtat.liste),
+            onTap: () => Navigator.pop(ctx, 'liste'),
           ),
           ListTile(
             leading: const Icon(Icons.swap_horiz),
             title: const Text('Changement de position'),
             subtitle: const Text('Conserve la configuration actuelle'),
-            onTap: () => Navigator.pop(ctx, ModeEtat.position),
+            onTap: () => Navigator.pop(ctx, 'position'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.filter_alt),
+            title: const Text('État à la demande'),
+            subtitle: const Text(
+                'Filtre selon les informations du personnel (MUGEFCI, habitat…)'),
+            onTap: () => Navigator.pop(ctx, 'filtre'),
           ),
         ],
       ),
     ),
   );
-  if (mode == null) return false;
+  if (choix == null) return false;
+  if (choix == 'filtre') {
+    final cree = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const EtatFiltreScreen()),
+    );
+    return cree ?? false;
+  }
+  final mode = choix == 'liste' ? ModeEtat.liste : ModeEtat.position;
   final cree = await Navigator.of(context).push<bool>(
     MaterialPageRoute(builder: (_) => EtatListeScreen(mode: mode)),
   );
@@ -189,19 +205,26 @@ class _EtatsScreenState extends State<EtatsScreen> {
   Widget _carteEtat(Map<String, Object?> h, bool peutExport, bool peutGerer) {
     final nom = _nomListe(h);
     final concernes = _concernes(h);
+    final code = (h['type'] as String?)?.toUpperCase();
     final type = etatTypeLibelle(h['type'] as String?);
     final duree = _dureeEtat(h);
+    final resume = code == kTypeFiltre ? _resumeFiltre(h) : null;
+    final infos = '$type - ${afficherDateFr(h['date'] as String?)} - '
+        '${concernes.length} personne(s)';
+    final complement = resume ?? 'Durée : ${duree ?? "indéterminée"}';
     return Card(
       child: ListTile(
-        leading: Icon((h['type'] as String?)?.toUpperCase() == kTypeListe
-            ? Icons.checklist
-            : Icons.playlist_add_check),
+        leading: Icon(_iconeEtat(code)),
         title: Text(nom ?? 'Etat $type'),
         isThreeLine: true,
-        subtitle: Text(
-            '$type - ${afficherDateFr(h['date'] as String?)} - '
-            '${concernes.length} personne(s)\n'
-            'Durée : ${duree ?? "indéterminée"}'),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(infos),
+            Text(complement, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ],
+        ),
         onTap: concernes.isEmpty ? null : () => _voirListe(h, concernes),
         trailing: PopupMenuButton<String>(
           tooltip: 'Exporter',
@@ -235,6 +258,26 @@ class _EtatsScreenState extends State<EtatsScreen> {
         ),
       ),
     );
+  }
+
+  IconData _iconeEtat(String? code) {
+    switch (code) {
+      case kTypeListe:
+        return Icons.checklist;
+      case kTypeFiltre:
+        return Icons.filter_alt;
+      default:
+        return Icons.playlist_add_check;
+    }
+  }
+
+  /// Resume des criteres d'un etat de type FILTRE, ou null si absent.
+  String? _resumeFiltre(Map<String, Object?> h) {
+    final data = _contenu(h)?['filtre'];
+    if (data is! Map) return null;
+    final filtre = FiltrePersonnel.fromJson(data.cast<String, Object?>());
+    if (filtre == null || filtre.criteres.isEmpty) return null;
+    return 'Critères : ${resumeFiltre(filtre)}';
   }
 
   String? _dureeEtat(Map<String, Object?> h) {
@@ -349,7 +392,7 @@ class _EtatsScreenState extends State<EtatsScreen> {
     final duree = _dureeEtat(h);
     final sousTitre =
         '${etatTypeLibelle(h['type'] as String?)} - ${afficherDateFr(h['date'] as String?)}'
-        '${duree == null ? '' : ' - DurÃ©e $duree'}';
+        '${duree == null ? '' : ' - Durée $duree'}';
     try {
       switch (choix) {
         case 'pdf':

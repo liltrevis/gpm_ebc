@@ -55,6 +55,7 @@ class DashboardProvider extends ChangeNotifier {
     List<String>? statutCodes,
     bool? disponible,
     List<Map<String, Object?>>? concernes,
+    Map<String, Object?>? contenuSupplementaire,
     int? utilisateurId,
   }) async {
     final id = await _repo.enregistrerEtatQuotidien(
@@ -65,6 +66,7 @@ class DashboardProvider extends ChangeNotifier {
       statutCodes: statutCodes,
       disponible: disponible,
       concernes: concernes,
+      contenuSupplementaire: contenuSupplementaire,
       utilisateurId: utilisateurId,
       sectionId: perimetreSectionId,
     );

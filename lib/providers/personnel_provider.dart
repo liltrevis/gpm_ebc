@@ -68,6 +68,11 @@ class PersonnelProvider extends ChangeNotifier {
     }
   }
 
+  /// Charge tous les militaires du perimetre, sans les filtres de l'onglet
+  /// Effectifs, pour construire un etat a la demande.
+  Future<List<Personnel>> listerPourEtat() =>
+      _repo.lister(sectionId: perimetreSectionId, limite: 100000);
+
   /// Definit et applique les criteres de tri (1er puis 2e).
   void definirTris(List<TriEffectif> tris) {
     trisEffectif = List<TriEffectif>.from(tris);

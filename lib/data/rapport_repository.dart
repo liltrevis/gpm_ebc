@@ -213,6 +213,7 @@ FROM arme
     List<String>? statutCodes,
     bool? disponible,
     List<Map<String, Object?>>? concernes,
+    Map<String, Object?>? contenuSupplementaire,
     int? utilisateurId,
     int? sectionId,
   }) async {
@@ -241,6 +242,7 @@ FROM arme
         'nom': nom,
         'duree': duree,
         if (composition != null) 'composition': composition,
+        if (contenuSupplementaire != null) ...contenuSupplementaire,
         'parSection': s.parSection
             .map((e) => {'libelle': e.libelle, 'effectif': e.effectif, 'disponible': e.disponible})
             .toList(),
