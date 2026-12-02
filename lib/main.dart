@@ -7,6 +7,7 @@ import 'app_reload.dart';
 import 'data/autorisation_repository.dart';
 import 'data/database.dart';
 import 'data/database_factory.dart';
+import 'data/dossier_suivi_repository.dart';
 import 'data/personnel_repository.dart';
 import 'data/rapport_repository.dart';
 import 'data/referentiel_repository.dart';
@@ -15,6 +16,7 @@ import 'data/utilisateur_repository.dart';
 import 'providers/auth_provider.dart';
 import 'providers/autorisation_provider.dart';
 import 'providers/dashboard_provider.dart';
+import 'providers/dossier_suivi_provider.dart';
 import 'providers/personnel_provider.dart';
 import 'providers/referentiel_provider.dart';
 import 'providers/service_provider.dart';
@@ -103,6 +105,9 @@ class _GpmRootState extends State<GpmRoot> {
             ),
             ChangeNotifierProvider(
               create: (_) => DashboardProvider(RapportRepository(db)),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => DossierSuiviProvider(DossierSuiviRepository(db)),
             ),
             ChangeNotifierProvider(create: (_) => SyncProvider(db)),
           ],

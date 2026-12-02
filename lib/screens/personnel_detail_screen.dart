@@ -11,6 +11,7 @@ import '../providers/dashboard_provider.dart';
 import '../providers/personnel_provider.dart';
 import '../providers/referentiel_provider.dart';
 import '../widgets/position_editeur.dart';
+import 'dossier_suivi_screen.dart';
 import 'personnel_form_screen.dart';
 
 /// Fiche detaillee d'un militaire.
@@ -85,6 +86,22 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
                   padding: const EdgeInsets.all(16),
                   children: [
                     _entete(_p!),
+                    if (auth.peut('dossier.read'))
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.folder_shared),
+                          title: const Text('Dossier de suivi'),
+                          subtitle: const Text(
+                              'Parcours, punitions, médical, notations et historique'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  DossierSuiviScreen(personnel: _p!),
+                            ),
+                          ),
+                        ),
+                      ),
                     _section('Identification', [
                       _ligne('Grade', _p!.gradeCode ?? _p!.gradeLibelle),
                       _ligne('Nom et prenoms', _p!.nomPrenoms),

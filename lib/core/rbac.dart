@@ -26,6 +26,9 @@ class Perm {
   static const String rapportRead = 'rapport.read';
   static const String rapportCreate = 'rapport.create';
   static const String rapportExport = 'rapport.export';
+  static const String dossierRead = 'dossier.read';
+  static const String dossierUpdate = 'dossier.update';
+  static const String dossierMedical = 'dossier.medical';
   static const String auditRead = 'audit.read';
   static const String adminManage = 'admin.manage';
 }
@@ -37,6 +40,7 @@ const Map<String, List<String>> kRolePermissions = {
     Perm.personnelRead, Perm.personnelCreate, Perm.personnelUpdate, Perm.personnelDelete,
     Perm.statutUpdate, Perm.serviceRead, Perm.serviceCreate, Perm.serviceValidate,
     Perm.rapportRead, Perm.rapportCreate, Perm.rapportExport,
+    Perm.dossierRead, Perm.dossierUpdate, Perm.dossierMedical,
     Perm.auditRead, Perm.adminManage,
   ],
   // Chef de Peloton : lecture, mise a jour des statuts, creation/gestion
@@ -45,6 +49,7 @@ const Map<String, List<String>> kRolePermissions = {
     Perm.personnelRead, Perm.statutUpdate,
     Perm.serviceRead, Perm.serviceCreate,
     Perm.rapportRead, Perm.rapportExport,
+    Perm.dossierRead, Perm.dossierUpdate, Perm.dossierMedical,
   ],
 };
 

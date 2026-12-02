@@ -15,7 +15,7 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
-  static const int _version = 25;
+  static const int _version = 26;
   static const String _dbName = 'gpm_ebc.db';
 
   /// Version courante du schema (utilisee pour valider une sauvegarde).
@@ -309,6 +309,17 @@ LEFT JOIN statut st ON st.id = s.statut_id
         if (oldVersion < 25) {
           await _normaliserAdministration(db);
         }
+        // v26 : dossier de suivi du personnel (parcours/missions/stages,
+        // punitions, dossier medical, notation mensuelle /20).
+        if (oldVersion < 26) {
+          await db.execute(_sqlDossierParcours);
+          await db.execute(_sqlDossierPunition);
+          await db.execute(_sqlDossierMedical);
+          await db.execute(_sqlDossierNotation);
+          for (final index in _indexDossiers) {
+            await db.execute(index);
+          }
+        }
         // v15 : nom libre d'un service (type "Autre service").
         if (oldVersion < 15) {
           final cols = await db.rawQuery('PRAGMA table_info(service)');
@@ -362,6 +373,45 @@ LEFT JOIN statut st ON st.id = s.statut_id
       'id INTEGER PRIMARY KEY AUTOINCREMENT, section_id INTEGER NOT NULL, '
       'code TEXT NOT NULL, accorde INTEGER NOT NULL DEFAULT 0, '
       'maj_par INTEGER, maj_le TEXT, UNIQUE(section_id, code))';
+
+  // --- Dossier de suivi du personnel (v26) --------------------------------
+
+  static const String _sqlDossierParcours =
+      'CREATE TABLE IF NOT EXISTS dossier_parcours('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, militaire_id INTEGER NOT NULL, '
+      'date TEXT, type TEXT NOT NULL DEFAULT \'MISSION\', '
+      'libelle TEXT NOT NULL, certificat TEXT, lieu TEXT, duree TEXT, '
+      'observation TEXT, created_at TEXT, created_by INTEGER)';
+
+  static const String _sqlDossierPunition =
+      'CREATE TABLE IF NOT EXISTS dossier_punition('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, militaire_id INTEGER NOT NULL, '
+      'date TEXT, motif TEXT, sanction TEXT, duree TEXT, autorite TEXT, '
+      'reference TEXT, observation TEXT, created_at TEXT, created_by INTEGER)';
+
+  static const String _sqlDossierMedical =
+      'CREATE TABLE IF NOT EXISTS dossier_medical('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, militaire_id INTEGER NOT NULL, '
+      'date TEXT, maladie TEXT, traitement TEXT, infos TEXT, aptitude TEXT, '
+      'medecin TEXT, created_at TEXT, created_by INTEGER)';
+
+  static const String _sqlDossierNotation =
+      'CREATE TABLE IF NOT EXISTS dossier_notation('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, militaire_id INTEGER NOT NULL, '
+      'periode TEXT, note REAL, appreciation TEXT, forces TEXT, '
+      'faiblesses TEXT, evaluateur TEXT, date TEXT, '
+      'created_at TEXT, created_by INTEGER)';
+
+  static const List<String> _indexDossiers = [
+    'CREATE INDEX IF NOT EXISTS idx_dossier_parcours '
+        'ON dossier_parcours(militaire_id, date)',
+    'CREATE INDEX IF NOT EXISTS idx_dossier_punition '
+        'ON dossier_punition(militaire_id, date)',
+    'CREATE INDEX IF NOT EXISTS idx_dossier_medical '
+        'ON dossier_medical(militaire_id, date)',
+    'CREATE INDEX IF NOT EXISTS idx_dossier_notation '
+        'ON dossier_notation(militaire_id, periode)',
+  ];
 
   /// Referentiel des grades par categorie statutaire (ordre croissant) :
   /// - Officiers          : Sous-Lieutenant -> Colonel major ;
@@ -567,6 +617,10 @@ LEFT JOIN statut st ON st.id = s.statut_id
       _sqlServiceQrfMembre,
       _sqlServiceGradeAutorise,
       _sqlAutorisation,
+      _sqlDossierParcours,
+      _sqlDossierPunition,
+      _sqlDossierMedical,
+      _sqlDossierNotation,
       // Tables armement desactivees
       // 'CREATE TABLE type_arme(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, libelle TEXT, calibre TEXT)',
       // 'CREATE TABLE arme(id INTEGER PRIMARY KEY AUTOINCREMENT, numero_serie TEXT UNIQUE, type_arme_id INTEGER, marque TEXT, etat TEXT, localisation TEXT, created_at TEXT, updated_at TEXT)',
@@ -582,6 +636,7 @@ LEFT JOIN statut st ON st.id = s.statut_id
       'CREATE INDEX idx_affectation_militaire ON affectation_organique(militaire_id, actif)',
       'CREATE INDEX idx_situation_militair ON situation(militaire_id, date_debut)',
       'CREATE INDEX idx_service_poste ON service_poste(service_id, parent_id)',
+      ..._indexDossiers,
     ];
     for (final s in statements) {
       await db.execute(s);
