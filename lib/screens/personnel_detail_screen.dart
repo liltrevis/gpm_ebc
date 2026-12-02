@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -14,6 +16,7 @@ import '../providers/dossier_suivi_provider.dart';
 import '../providers/personnel_provider.dart';
 import '../providers/referentiel_provider.dart';
 import '../services/dossier_pdf_service.dart';
+import '../services/dossier_word_service.dart';
 import '../services/export_document.dart';
 import '../widgets/dossier_suivi_sections.dart';
 import '../widgets/position_editeur.dart';
@@ -124,9 +127,47 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
     }
   }
 
+  Future<FormatDocument?> _choisirFormat() {
+    return showDialog<FormatDocument>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Format d\'export'),
+        children: [
+          for (final format in FormatDocument.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, format),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(format == FormatDocument.pdf
+                      ? Icons.picture_as_pdf
+                      : Icons.description),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(kLibellesFormats[format] ?? format.name),
+                        Text(
+                          kDescriptionsFormats[format] ?? '',
+                          style: Theme.of(ctx).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _produire(DocumentDossier document) async {
     final p = _p;
     if (p == null || _production) return;
+    final format = await _choisirFormat();
+    if (format == null || !mounted) return;
     final auth = context.read<AuthProvider>();
     final provider = context.read<DossierSuiviProvider>();
     final messenger = ScaffoldMessenger.of(context);
@@ -135,23 +176,41 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
       if (provider.militaireId != p.id || provider.loading) {
         await provider.charger(p.id!);
       }
-      final bytes = await DossierPdfService.construire(
-        type: document,
-        personnel: p,
-        parcours: provider.parcours,
-        punitions: provider.punitions,
-        medical: provider.medical,
-        notations: provider.notations,
-        historique: provider.historique,
-        inclureMedical: auth.peut(Perm.dossierMedical),
-      );
-      final exporte = await ExportDocument.pdf(
-        bytes,
-        DossierPdfService.nomFichier(document, p),
-      );
+      final inclureMedical = auth.peut(Perm.dossierMedical);
+      final Uint8List bytes;
+      final String nomFichier;
+      if (format == FormatDocument.pdf) {
+        bytes = await DossierPdfService.construire(
+          type: document,
+          personnel: p,
+          parcours: provider.parcours,
+          punitions: provider.punitions,
+          medical: provider.medical,
+          notations: provider.notations,
+          historique: provider.historique,
+          inclureMedical: inclureMedical,
+        );
+        nomFichier = DossierPdfService.nomFichier(document, p);
+      } else {
+        bytes = await DossierWordService.construire(
+          type: document,
+          personnel: p,
+          parcours: provider.parcours,
+          punitions: provider.punitions,
+          medical: provider.medical,
+          notations: provider.notations,
+          historique: provider.historique,
+          inclureMedical: inclureMedical,
+        );
+        nomFichier = DossierWordService.nomFichier(document, p);
+      }
+      final exporte = format == FormatDocument.pdf
+          ? await ExportDocument.pdf(bytes, nomFichier)
+          : await ExportDocument.word(bytes, nomFichier);
       messenger.showSnackBar(SnackBar(
         content: Text(exporte
-            ? '${kLibellesDocuments[document] ?? 'Document'} exporté.'
+            ? '${kLibellesDocuments[document] ?? 'Document'} exporté en '
+                '${kLibellesFormats[format]}.'
             : 'Export annulé.'),
       ));
     } catch (e) {

@@ -6,18 +6,33 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-/// Export d'un document PDF : feuille de partage sur mobile, dialogue
+/// Export d'un document : feuille de partage sur mobile, dialogue
 /// "Enregistrer sous" sur ordinateur.
 class ExportDocument {
-  /// Retourne `true` si le document a ete exporte/partage, `false` si
-  /// l'utilisateur a annule.
-  static Future<bool> pdf(Uint8List bytes, String nomFichier) async {
+  static const String _mimePdf = 'application/pdf';
+  static const String _mimeWord =
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  /// Exporte un document PDF. Retourne `true` si le document a ete
+  /// exporte/partage, `false` si l'utilisateur a annule.
+  static Future<bool> pdf(Uint8List bytes, String nomFichier) =>
+      _exporter(bytes, nomFichier, _mimePdf);
+
+  /// Exporte un document Word (.docx).
+  static Future<bool> word(Uint8List bytes, String nomFichier) =>
+      _exporter(bytes, nomFichier, _mimeWord);
+
+  static Future<bool> _exporter(
+    Uint8List bytes,
+    String nomFichier,
+    String mimeType,
+  ) async {
     if (Platform.isAndroid || Platform.isIOS) {
       final dir = await getTemporaryDirectory();
       final fichier = File(p.join(dir.path, nomFichier));
       await fichier.writeAsBytes(bytes, flush: true);
       await SharePlus.instance.share(ShareParams(
-        files: [XFile(fichier.path, mimeType: 'application/pdf')],
+        files: [XFile(fichier.path, mimeType: mimeType)],
         subject: nomFichier,
       ));
       return true;
@@ -26,7 +41,7 @@ class ExportDocument {
       dialogTitle: 'Enregistrer le document',
       fileName: nomFichier,
       bytes: bytes,
-      mimeType: 'application/pdf',
+      mimeType: mimeType,
     );
     return destination != null;
   }

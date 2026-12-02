@@ -41,3 +41,19 @@ const Map<DocumentDossier, String> kDescriptionsDocuments = {
 /// Le document contient-il des donnees medicales sensibles ?
 bool documentMedical(DocumentDossier document) =>
     document == DocumentDossier.historiqueMedical;
+
+/// Format de fichier propose pour l'export d'un document produit.
+enum FormatDocument { pdf, word }
+
+const Map<FormatDocument, String> kLibellesFormats = {
+  FormatDocument.pdf: 'PDF',
+  FormatDocument.word: 'Word (.docx)',
+};
+
+const Map<FormatDocument, String> kDescriptionsFormats = {
+  FormatDocument.pdf: 'Document prêt à imprimer ou à partager',
+  FormatDocument.word: 'Document modifiable dans Microsoft Word',
+};
+
+String extensionFormat(FormatDocument format) =>
+    format == FormatDocument.pdf ? 'pdf' : 'docx';
