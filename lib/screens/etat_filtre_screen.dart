@@ -26,7 +26,6 @@ class EtatFiltreScreen extends StatefulWidget {
 
 class _EtatFiltreScreenState extends State<EtatFiltreScreen> {
   final _nom = TextEditingController();
-  final _duree = TextEditingController();
   final List<_CritereUi> _lignes = [];
   ConjonctionCritere _conjonction = ConjonctionCritere.et;
   List<Personnel> _membres = [];
@@ -43,7 +42,6 @@ class _EtatFiltreScreenState extends State<EtatFiltreScreen> {
   @override
   void dispose() {
     _nom.dispose();
-    _duree.dispose();
     for (final ligne in _lignes) {
       ligne.dispose();
     }
@@ -128,11 +126,6 @@ class _EtatFiltreScreenState extends State<EtatFiltreScreen> {
     return nom.isEmpty ? 'Etat Filtre' : nom;
   }
 
-  String? get _dureeValeur {
-    final v = _duree.text.trim();
-    return v.isEmpty ? null : v;
-  }
-
   String _slug(String texte) => texte
       .replaceAll('é', 'e')
       .replaceAll('è', 'e')
@@ -163,7 +156,6 @@ class _EtatFiltreScreenState extends State<EtatFiltreScreen> {
     await context.read<DashboardProvider>().genererEtat(
           type: kTypeFiltre,
           nom: nom,
-          duree: _dureeValeur,
           concernes: _construireConcernes(),
           contenuSupplementaire: {'filtre': filtre.toJson()},
           utilisateurId: auth.user?.id,
@@ -218,8 +210,7 @@ class _EtatFiltreScreenState extends State<EtatFiltreScreen> {
     );
     if (colonnes == null) return;
     final concernes = _construireConcernes();
-    final sousTitre = 'Filtre - ${_filtre.resume}'
-        '${_dureeValeur == null ? '' : ' - Durée ${_dureeValeur!}'}';
+    final sousTitre = 'Filtre - ${_filtre.resume}';
     try {
       switch (choix) {
         case 'pdf':
@@ -364,15 +355,6 @@ class _EtatFiltreScreenState extends State<EtatFiltreScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: _duree,
-                  decoration: const InputDecoration(
-                    labelText: 'Duree',
-                    hintText: 'ex : 15 jours - vide = indetermine',
-                    prefixIcon: Icon(Icons.schedule),
-                  ),
-                ),
-                const SizedBox(height: 20),
                 Row(
                   children: [
                     Text('Conditions',
