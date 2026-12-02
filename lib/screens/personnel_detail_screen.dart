@@ -44,7 +44,8 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
 
   Future<void> _charger() async {
     setState(() => _loading = true);
-    final p = await context.read<PersonnelProvider>().detail(widget.militaireId);
+    final p =
+        await context.read<PersonnelProvider>().detail(widget.militaireId);
     if (mounted) {
       setState(() {
         _p = p;
@@ -227,22 +228,13 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final autorisations = context.watch<AutorisationProvider>();
+    final peutModifierPersonnel = _p != null && auth.peut('personnel.update');
     return Scaffold(
       appBar: AppBar(
         title: Text(_p?.nomPrenoms ?? 'Fiche'),
         actions: [
           if (_p != null && auth.peut(Perm.dossierRead))
             _boutonProduire(context),
-          if (_p != null && auth.peut('personnel.update'))
-            IconButton(
-              icon: const Icon(Icons.edit),
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => PersonnelFormScreen(personnel: _p)),
-                );
-                _charger();
-              },
-            ),
           if (_p != null &&
               auth.peut('statut.update') &&
               autorisations.autorisePour(auth.user, AutorisationCode.statut))
@@ -273,54 +265,88 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
                   padding: const EdgeInsets.all(16),
                   children: [
                     _entete(_p!),
-                    _section('Identification', [
-                      _ligne('Grade', _p!.gradeCode ?? _p!.gradeLibelle),
-                      _ligne('Nom et prenoms', _p!.nomPrenoms),
-                      _ligne('Matricule', _p!.matricule),
-                      _ligne('Mecano', _p!.mecano),
-                      _ligne('Categorie', _p!.categorieLibelle),
-                      _ligne('Genre', _p!.genre),
-                      _ligne('Date de naissance', formatDateFr(_p!.dateNaissance)),
-                      _ligne('Lieu de naissance', _p!.lieuNaissance),
-                    ]),
-                    _section('Affectation', [
-                      _ligne('Peloton', _p!.sectionLibelle),
-                      _ligne('Fonction', _p!.fonctionLibelle),
-                      PositionLigne(personnel: _p!, onChanged: _charger),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: PositionServiceChip(militaireId: _p!.id),
-                      ),
-                      _ligne('Date debut service', formatDateFr(_p!.dateDebutService)),
-                      _ligne('Unite de provenance', _p!.uniteProvenance),
-                      _ligne('Date arrivee corps', formatDateFr(_p!.dateArriveeCorps)),
-                    ]),
-                    _section('Formation et diplomes', [
-                      _ligne('Diplome militaire', _p!.diplomeMilitaire),
-                      _ligne('Diplome civil', _p!.diplomeCivil),
-                      _ligne('Niveau d\'etude', _p!.niveauEtude),
-                      _ligne('Promotion', _p!.promotionClasse),
-                    ]),
-                    _section('Famille et contact', [
-                      _ligne('Situation matrimoniale ID', '${_p!.situationMatrimonialeId ?? '-'}'),
-                      _ligne('Conjoint', _p!.nomConjoint),
-                      _ligne('Nombre d\'enfants', '${_p!.nombreEnfants ?? '-'}'),
-                      _ligne('Telephone', _p!.telephone),
-                      _ligne('Personne a appeler', _p!.personneAppeler),
-                      _ligne('Habitation', _p!.lieuHabitation),
-                    ]),
-                    _section('Donnees administratives', [
-                      _ligne('N CIM', _p!.numeroCim),
-                      _ligne('CNI', _p!.cni),
-                      _ligne('NNI', _p!.nni),
-                      _ligne('Passeport', _p!.passeport),
-                      _ligne('MUGFCI', _p!.mugfci),
-                      _ligne('FPM', _p!.fpm),
-                      _ligne('CMU', _p!.cmu),
-                      _ligne('Livret matricule', _p!.livretMatricule),
-                      _ligne('Dossier pension', _p!.dossierPension),
-                      _ligne('Taille (m)', _p!.taille?.toString()),
-                    ]),
+                    _section(
+                        'Identification',
+                        [
+                          _ligne('Grade', _p!.gradeCode ?? _p!.gradeLibelle),
+                          _ligne('Nom et prenoms', _p!.nomPrenoms),
+                          _ligne('Matricule', _p!.matricule),
+                          _ligne('Mecano', _p!.mecano),
+                          _ligne('Categorie', _p!.categorieLibelle),
+                          _ligne('Genre', _p!.genre),
+                          _ligne('Date de naissance',
+                              formatDateFr(_p!.dateNaissance)),
+                          _ligne('Lieu de naissance', _p!.lieuNaissance),
+                        ],
+                        onModifier: peutModifierPersonnel
+                            ? () =>
+                                _ouvrirModification(PartiePersonnel.identite)
+                            : null),
+                    _section(
+                        'Affectation',
+                        [
+                          _ligne('Peloton', _p!.sectionLibelle),
+                          _ligne('Fonction', _p!.fonctionLibelle),
+                          PositionLigne(personnel: _p!, onChanged: _charger),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: PositionServiceChip(militaireId: _p!.id),
+                          ),
+                          _ligne('Date debut service',
+                              formatDateFr(_p!.dateDebutService)),
+                          _ligne('Unite de provenance', _p!.uniteProvenance),
+                          _ligne('Date arrivee corps',
+                              formatDateFr(_p!.dateArriveeCorps)),
+                        ],
+                        onModifier: peutModifierPersonnel
+                            ? () =>
+                                _ouvrirModification(PartiePersonnel.affectation)
+                            : null),
+                    _section(
+                        'Formation et diplomes',
+                        [
+                          _ligne('Diplome militaire', _p!.diplomeMilitaire),
+                          _ligne('Diplome civil', _p!.diplomeCivil),
+                          _ligne('Niveau d\'etude', _p!.niveauEtude),
+                          _ligne('Promotion', _p!.promotionClasse),
+                        ],
+                        onModifier: peutModifierPersonnel
+                            ? () =>
+                                _ouvrirModification(PartiePersonnel.formation)
+                            : null),
+                    _section(
+                        'Famille et contact',
+                        [
+                          _ligne('Situation matrimoniale ID',
+                              '${_p!.situationMatrimonialeId ?? '-'}'),
+                          _ligne('Conjoint', _p!.nomConjoint),
+                          _ligne('Nombre d\'enfants',
+                              '${_p!.nombreEnfants ?? '-'}'),
+                          _ligne('Telephone', _p!.telephone),
+                          _ligne('Personne a appeler', _p!.personneAppeler),
+                          _ligne('Habitation', _p!.lieuHabitation),
+                        ],
+                        onModifier: peutModifierPersonnel
+                            ? () => _ouvrirModification(PartiePersonnel.famille)
+                            : null),
+                    _section(
+                        'Donnees administratives',
+                        [
+                          _ligne('N CIM', _p!.numeroCim),
+                          _ligne('CNI', _p!.cni),
+                          _ligne('NNI', _p!.nni),
+                          _ligne('Passeport', _p!.passeport),
+                          _ligne('MUGFCI', _p!.mugfci),
+                          _ligne('FPM', _p!.fpm),
+                          _ligne('CMU', _p!.cmu),
+                          _ligne('Livret matricule', _p!.livretMatricule),
+                          _ligne('Dossier pension', _p!.dossierPension),
+                          _ligne('Taille (m)', _p!.taille?.toString()),
+                        ],
+                        onModifier: peutModifierPersonnel
+                            ? () => _ouvrirModification(
+                                PartiePersonnel.administratif)
+                            : null),
                     if (auth.peut('dossier.read'))
                       DossierSuiviSections(personnel: _p!),
                     const SizedBox(height: 24),
@@ -348,9 +374,11 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(p.nomPrenoms, style: Theme.of(context).textTheme.titleMedium),
+                  Text(p.nomPrenoms,
+                      style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 4),
-                  Text('${p.gradeCode ?? p.gradeLibelle ?? ''} - ${ref.statutParId(p.statutId)?.libelle ?? p.statutLibelle ?? ''}'),
+                  Text(
+                      '${p.gradeCode ?? p.gradeLibelle ?? ''} - ${ref.statutParId(p.statutId)?.libelle ?? p.statutLibelle ?? ''}'),
                   Text('Peloton : ${p.sectionLibelle ?? '-'}',
                       style: Theme.of(context).textTheme.bodySmall),
                 ],
@@ -362,14 +390,30 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
     );
   }
 
-  Widget _section(String titre, List<Widget> enfants) {
+  Widget _section(
+    String titre,
+    List<Widget> enfants, {
+    VoidCallback? onModifier,
+  }) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(titre, style: Theme.of(context).textTheme.titleSmall),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(titre,
+                      style: Theme.of(context).textTheme.titleSmall),
+                ),
+                if (onModifier != null)
+                  TextButton(
+                    onPressed: onModifier,
+                    child: const Text('Modifier'),
+                  ),
+              ],
+            ),
             const Divider(),
             ...enfants,
           ],
@@ -394,6 +438,17 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _ouvrirModification(PartiePersonnel partie) async {
+    final p = _p;
+    if (p == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PersonnelFormScreen(personnel: p, partie: partie),
+      ),
+    );
+    await _charger();
   }
 
   Future<void> _changerStatut() async {
@@ -425,7 +480,8 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
                     value: statutId,
-                    decoration: const InputDecoration(labelText: 'Nouveau statut'),
+                    decoration:
+                        const InputDecoration(labelText: 'Nouveau statut'),
                     items: ref.statuts
                         .map((s) => DropdownMenuItem(
                               value: s.id,
@@ -448,7 +504,9 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
                             await prov.changerStatut(
                               militaireId: _p!.id!,
                               statutId: statutId!,
-                              motif: motif.text.trim().isEmpty ? null : motif.text.trim(),
+                              motif: motif.text.trim().isEmpty
+                                  ? null
+                                  : motif.text.trim(),
                               acteur: auth.user,
                             );
                             if (ctx.mounted) Navigator.of(ctx).pop();

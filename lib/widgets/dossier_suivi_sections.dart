@@ -69,11 +69,31 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // ---------------------------------------------------------------------------
   // Parcours
   // ---------------------------------------------------------------------------
+  Future<void> _modifierParcours(DossierSuiviProvider provider) async {
+    if (provider.parcours.isEmpty) {
+      await _formParcours();
+      return;
+    }
+    final resultat = await _choisirEntree<DossierParcours>(
+      titre: 'Missions, stages et parcours',
+      elements: provider.parcours,
+      titreDe: (e) => e.libelle,
+      sousTitreDe: (e) =>
+          '${kTypesParcours[e.type] ?? ''} — ${formatDateFr(e.date)}',
+    );
+    if (resultat == _choixAjout) {
+      await _formParcours();
+      return;
+    }
+    if (resultat == null) return;
+    await _formParcours(resultat as DossierParcours);
+  }
+
   Widget _sectionParcours(DossierSuiviProvider provider, bool peutModifier) {
     return _carteRubrique(
       titre: 'Missions, stages et parcours',
-      peutAjouter: peutModifier,
-      onAjouter: _formParcours,
+      peutModifier: peutModifier,
+      onModifier: () => _modifierParcours(provider),
       vide: 'Aucune mission, stage, qualification ou activité enregistrée.',
       enfants: [
         for (var i = 0; i < provider.parcours.length; i++)
@@ -120,11 +140,30 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // ---------------------------------------------------------------------------
   // Punitions
   // ---------------------------------------------------------------------------
+  Future<void> _modifierPunitions(DossierSuiviProvider provider) async {
+    if (provider.punitions.isEmpty) {
+      await _formPunition();
+      return;
+    }
+    final resultat = await _choisirEntree<DossierPunition>(
+      titre: 'Punitions',
+      elements: provider.punitions,
+      titreDe: (e) => (e.motif ?? '').trim().isEmpty ? 'Punition' : e.motif!,
+      sousTitreDe: (e) => '${e.sanction ?? ''} — ${formatDateFr(e.date)}',
+    );
+    if (resultat == _choixAjout) {
+      await _formPunition();
+      return;
+    }
+    if (resultat == null) return;
+    await _formPunition(resultat as DossierPunition);
+  }
+
   Widget _sectionPunitions(DossierSuiviProvider provider, bool peutModifier) {
     return _carteRubrique(
       titre: 'Punitions',
-      peutAjouter: peutModifier,
-      onAjouter: _formPunition,
+      peutModifier: peutModifier,
+      onModifier: () => _modifierPunitions(provider),
       vide: 'Aucune punition enregistrée.',
       enfants: [
         for (var i = 0; i < provider.punitions.length; i++)
@@ -172,11 +211,32 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // ---------------------------------------------------------------------------
   // Medical
   // ---------------------------------------------------------------------------
+  Future<void> _modifierMedical(DossierSuiviProvider provider) async {
+    if (provider.medical.isEmpty) {
+      await _formMedical();
+      return;
+    }
+    final resultat = await _choisirEntree<DossierMedical>(
+      titre: 'Dossier médical',
+      elements: provider.medical,
+      titreDe: (e) =>
+          (e.maladie ?? '').trim().isEmpty ? 'Consultation' : e.maladie!,
+      sousTitreDe: (e) =>
+          'Aptitude : ${e.aptitude ?? '-'} — ${formatDateFr(e.date)}',
+    );
+    if (resultat == _choixAjout) {
+      await _formMedical();
+      return;
+    }
+    if (resultat == null) return;
+    await _formMedical(resultat as DossierMedical);
+  }
+
   Widget _sectionMedical(DossierSuiviProvider provider, bool peutModifier) {
     return _carteRubrique(
       titre: 'Dossier médical',
-      peutAjouter: peutModifier,
-      onAjouter: _formMedical,
+      peutModifier: peutModifier,
+      onModifier: () => _modifierMedical(provider),
       vide: 'Aucune entrée au dossier médical.',
       enfants: [
         for (var i = 0; i < provider.medical.length; i++)
@@ -244,13 +304,32 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // ---------------------------------------------------------------------------
   // Notations mensuelles
   // ---------------------------------------------------------------------------
+  Future<void> _modifierNotations(DossierSuiviProvider provider) async {
+    if (provider.notations.isEmpty) {
+      await _formNotation();
+      return;
+    }
+    final resultat = await _choisirEntree<DossierNotation>(
+      titre: 'Notations et manière de servir',
+      elements: provider.notations,
+      titreDe: (e) => libellePeriode(e.periode),
+      sousTitreDe: (e) =>
+          'Note /20 : ${e.note == null ? '-' : noteSur20(e.note!)}',
+    );
+    if (resultat == _choixAjout) {
+      await _formNotation();
+      return;
+    }
+    if (resultat == null) return;
+    await _formNotation(resultat as DossierNotation);
+  }
+
   Widget _sectionNotations(DossierSuiviProvider provider, bool peutModifier) {
     final derniere = provider.derniereNotation;
-    return _carte(
+    return _carteRubrique(
       titre: 'Notations et manière de servir',
-      icone: Icons.star,
-      peutAjouter: peutModifier,
-      onAjouter: _formNotation,
+      peutModifier: peutModifier,
+      onModifier: () => _modifierNotations(provider),
       vide: 'Aucune notation mensuelle.',
       enfants: [
         if (derniere != null &&
@@ -258,7 +337,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                 (derniere.faiblesses ?? '').trim().isNotEmpty ||
                 (derniere.appreciation ?? '').trim().isNotEmpty))
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
+            padding: const EdgeInsets.fromLTRB(0, 10, 0, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -341,9 +420,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
     final tenues = dotation?.tenues ?? const <String>[];
     return _carteRubrique(
       titre: 'Dotation',
-      peutAjouter: peutModifier,
-      onAjouter: _formDotation,
-      libelleAjouter: dotation == null ? 'Ajouter' : 'Modifier',
+      peutModifier: peutModifier,
+      onModifier: _formDotation,
       vide: 'Aucune dotation renseignée.',
       enfants: [
         _ligneRubrique('Arme individuelle', arme),
@@ -396,11 +474,10 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // ---------------------------------------------------------------------------
   Widget _carteRubrique({
     required String titre,
-    required bool peutAjouter,
-    required VoidCallback onAjouter,
+    required bool peutModifier,
+    required VoidCallback onModifier,
     required List<Widget> enfants,
     required String vide,
-    String libelleAjouter = 'Ajouter',
   }) {
     final theme = Theme.of(context);
     return Card(
@@ -414,11 +491,10 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                 Expanded(
                   child: Text(titre, style: theme.textTheme.titleSmall),
                 ),
-                if (peutAjouter)
-                  TextButton.icon(
-                    onPressed: onAjouter,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: Text(libelleAjouter),
+                if (peutModifier)
+                  TextButton(
+                    onPressed: onModifier,
+                    child: const Text('Modifier'),
                   ),
               ],
             ),
@@ -1125,6 +1201,55 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
     arme.dispose();
     tenue.dispose();
     if (enregistre == true) _snack('Dotation enregistrée.');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Choix d'une entrée pour modification
+  // ---------------------------------------------------------------------------
+  static const Object _choixAjout = Object();
+
+  Future<Object?> _choisirEntree<T>({
+    required String titre,
+    required List<T> elements,
+    required String Function(T element) titreDe,
+    required String Function(T element) sousTitreDe,
+  }) async {
+    final resultat = await showDialog<Object?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titre),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final element in elements)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(titreDe(element)),
+                    subtitle: Text(sousTitreDe(element)),
+                    trailing: const Icon(Icons.edit_outlined, size: 18),
+                    onTap: () => Navigator.pop(ctx, element),
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.add),
+                  title: const Text('Ajouter une entrée'),
+                  onTap: () => Navigator.pop(ctx, _choixAjout),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, null),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
+    return resultat;
   }
 
   // ---------------------------------------------------------------------------

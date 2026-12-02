@@ -8,10 +8,23 @@ import '../providers/auth_provider.dart';
 import '../providers/personnel_provider.dart';
 import '../providers/referentiel_provider.dart';
 
+/// Partie de la fiche du personnel pouvant etre modifiee directement.
+enum PartiePersonnel {
+  identite,
+  famille,
+  formation,
+  administratif,
+  affectation
+}
+
 /// Formulaire de creation / modification des donnees d'un militaire.
 class PersonnelFormScreen extends StatefulWidget {
   final Personnel? personnel;
-  const PersonnelFormScreen({super.key, this.personnel});
+
+  /// Lorsqu'elle est renseignee, seule cette partie du formulaire est affichee.
+  final PartiePersonnel? partie;
+
+  const PersonnelFormScreen({super.key, this.personnel, this.partie});
 
   @override
   State<PersonnelFormScreen> createState() => _PersonnelFormScreenState();
@@ -134,100 +147,137 @@ class _PersonnelFormScreenState extends State<PersonnelFormScreen> {
   @override
   Widget build(BuildContext context) {
     final ref = context.watch<ReferentielProvider>();
+    final partie = widget.partie;
+    bool affiche(PartiePersonnel p) => partie == null || partie == p;
     return Scaffold(
-      appBar: AppBar(title: Text(_edition ? 'Modifier le militaire' : 'Nouveau militaire')),
+      appBar: AppBar(
+        title: Text(
+          partie == null
+              ? (_edition ? 'Modifier le militaire' : 'Nouveau militaire')
+              : 'Modifier — ${_libellePartie(partie)}',
+        ),
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            _titre('Identite'),
-            _champ(_c['nom']!, 'Nom et prenoms *'),
-            _champ(_c['matricule']!, 'Matricule'),
-            _champ(_c['mecano']!, 'Mecano'),
-            _droppar<int?>('Grade', _gradeId, ref.grades,
-                (v) => setState(() => _gradeId = v)),
-            _droppar<int?>('Categorie', _categorieId, ref.categories,
-                (v) => setState(() => _categorieId = v)),
-            _dropdownSimple<String?>('Genre', _genre, const ['M', 'F'],
-                (v) => setState(() => _genre = v)),
-            _champDate('Date de naissance', _dateNaissance,
-                (v) => setState(() => _dateNaissance = v)),
-            _champ(_c['lieuNaissance']!, 'Lieu de naissance'),
-            _champ(_c['nomPere']!, 'Nom du pere'),
-            _champ(_c['nomMere']!, 'Nom de la mere'),
-
-            _titre('Situation familiale'),
-            _droppar<int?>('Situation matrimoniale', _situationMatrimonialeId,
-                ref.situationsMatrimoniales,
-                (v) => setState(() => _situationMatrimonialeId = v)),
-            _champ(_c['nomConjoint']!, 'Nom du conjoint'),
-            _champ(_c['nombreEnfants']!, 'Nombre d\'enfants',
-                clavier: TextInputType.number),
-
-            _titre('Contact et residence'),
-            _champ(_c['telephone']!, 'Telephone', clavier: TextInputType.phone),
-            _champ(_c['personneAppeler']!, 'Personne a appeler'),
-            _champ(_c['lieuHabitation']!, 'Lieu d\'habitation'),
-
-            _titre('Formation'),
-            _champ(_c['niveauEtude']!, 'Niveau d\'etude'),
-            _champ(_c['diplomeCivil']!, 'Diplome civil'),
-            _champ(_c['diplomeMilitaire']!, 'Diplome militaire'),
-            _champ(_c['promotionClasse']!, 'Promotion / classe'),
-            _droppar<int?>('Domaine', _domaineId, ref.domaines,
-                (v) => setState(() => _domaineId = v)),
-            _champDate('Date debut service', _dateDebutService,
-                (v) => setState(() => _dateDebutService = v)),
-
-            _titre('Documents administratifs'),
-            _champ(_c['numeroCim']!, 'Numero CIM'),
-            _champ(_c['cni']!, 'CNI'),
-            _champ(_c['nni']!, 'NNI'),
-            _champ(_c['passeport']!, 'Passeport'),
-            _champ(_c['mugfci']!, 'MUGEFCI'),
-            _champ(_c['fpm']!, 'FPM'),
-            _champ(_c['cmu']!, 'CMU'),
-            _champ(_c['livretMatricule']!, 'Livret matricule'),
-            _champ(_c['dossierPension']!, 'Dossier de pension'),
-            _champ(_c['droitDossierPension']!, 'Droit a dossier de pension'),
-            _champ(_c['situationDossier']!, 'Situation du dossier'),
-
-            _titre('Medical'),
-            _droppar<int?>('Groupe sanguin', _groupeSanguinId, ref.groupesSanguins,
-                (v) => setState(() => _groupeSanguinId = v)),
-            _champ(_c['taille']!, 'Taille (m)', clavier: TextInputType.number),
-
-            _titre('Affectation'),
-            _droppar<int?>('Peloton', _sectionId, ref.sections,
-                (v) => setState(() => _sectionId = v)),
-            _droppar<int?>('Fonction', _fonctionId, ref.fonctions,
-                (v) => setState(() => _fonctionId = v)),
-            if (!_edition)
+            if (affiche(PartiePersonnel.identite)) ...[
+              _titre('Identite'),
+              _champ(_c['nom']!, 'Nom et prenoms *'),
+              _champ(_c['matricule']!, 'Matricule'),
+              _champ(_c['mecano']!, 'Mecano'),
+              _droppar<int?>('Grade', _gradeId, ref.grades,
+                  (v) => setState(() => _gradeId = v)),
+              _droppar<int?>('Categorie', _categorieId, ref.categories,
+                  (v) => setState(() => _categorieId = v)),
+              _dropdownSimple<String?>('Genre', _genre, const ['M', 'F'],
+                  (v) => setState(() => _genre = v)),
+              _champDate('Date de naissance', _dateNaissance,
+                  (v) => setState(() => _dateNaissance = v)),
+              _champ(_c['lieuNaissance']!, 'Lieu de naissance'),
+              _champ(_c['nomPere']!, 'Nom du pere'),
+              _champ(_c['nomMere']!, 'Nom de la mere'),
+            ],
+            if (affiche(PartiePersonnel.famille)) ...[
+              _titre('Situation familiale'),
               _droppar<int?>(
-                'Statut',
-                _statutId,
-                ref.statuts
-                    .map((s) => RefItem(id: s.id, code: s.code, libelle: s.libelle))
-                    .toList(),
-                (v) => setState(() => _statutId = v),
-              ),
-            _champDate('Date d\'arrivee au corps', _dateArriveeCorps,
-                (v) => setState(() => _dateArriveeCorps = v)),
-            _champ(_c['uniteProvenance']!, 'Unite de provenance'),
-            _champ(_c['position']!, 'Position'),
-
+                  'Situation matrimoniale',
+                  _situationMatrimonialeId,
+                  ref.situationsMatrimoniales,
+                  (v) => setState(() => _situationMatrimonialeId = v)),
+              _champ(_c['nomConjoint']!, 'Nom du conjoint'),
+              _champ(_c['nombreEnfants']!, 'Nombre d\'enfants',
+                  clavier: TextInputType.number),
+              _titre('Contact et residence'),
+              _champ(_c['telephone']!, 'Telephone',
+                  clavier: TextInputType.phone),
+              _champ(_c['personneAppeler']!, 'Personne a appeler'),
+              _champ(_c['lieuHabitation']!, 'Lieu d\'habitation'),
+            ],
+            if (affiche(PartiePersonnel.formation)) ...[
+              _titre('Formation'),
+              _champ(_c['niveauEtude']!, 'Niveau d\'etude'),
+              _champ(_c['diplomeCivil']!, 'Diplome civil'),
+              _champ(_c['diplomeMilitaire']!, 'Diplome militaire'),
+              _champ(_c['promotionClasse']!, 'Promotion / classe'),
+              _droppar<int?>('Domaine', _domaineId, ref.domaines,
+                  (v) => setState(() => _domaineId = v)),
+            ],
+            if (affiche(PartiePersonnel.administratif)) ...[
+              _titre('Documents administratifs'),
+              _champ(_c['numeroCim']!, 'Numero CIM'),
+              _champ(_c['cni']!, 'CNI'),
+              _champ(_c['nni']!, 'NNI'),
+              _champ(_c['passeport']!, 'Passeport'),
+              _champ(_c['mugfci']!, 'MUGEFCI'),
+              _champ(_c['fpm']!, 'FPM'),
+              _champ(_c['cmu']!, 'CMU'),
+              _champ(_c['livretMatricule']!, 'Livret matricule'),
+              _champ(_c['dossierPension']!, 'Dossier de pension'),
+              _champ(_c['droitDossierPension']!, 'Droit a dossier de pension'),
+              _champ(_c['situationDossier']!, 'Situation du dossier'),
+              _champ(_c['taille']!, 'Taille (m)',
+                  clavier: TextInputType.number),
+            ],
+            if (partie == null) ...[
+              _titre('Medical'),
+              _droppar<int?>(
+                  'Groupe sanguin',
+                  _groupeSanguinId,
+                  ref.groupesSanguins,
+                  (v) => setState(() => _groupeSanguinId = v)),
+            ],
+            if (affiche(PartiePersonnel.affectation)) ...[
+              _titre('Affectation'),
+              _droppar<int?>('Peloton', _sectionId, ref.sections,
+                  (v) => setState(() => _sectionId = v)),
+              _droppar<int?>('Fonction', _fonctionId, ref.fonctions,
+                  (v) => setState(() => _fonctionId = v)),
+              if (!_edition)
+                _droppar<int?>(
+                  'Statut',
+                  _statutId,
+                  ref.statuts
+                      .map((s) =>
+                          RefItem(id: s.id, code: s.code, libelle: s.libelle))
+                      .toList(),
+                  (v) => setState(() => _statutId = v),
+                ),
+              _champDate('Date debut service', _dateDebutService,
+                  (v) => setState(() => _dateDebutService = v)),
+              _champDate('Date d\'arrivee au corps', _dateArriveeCorps,
+                  (v) => setState(() => _dateArriveeCorps = v)),
+              _champ(_c['uniteProvenance']!, 'Unite de provenance'),
+              _champ(_c['position']!, 'Position'),
+            ],
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: _enregistrer,
               icon: const Icon(Icons.save),
-              label: Text(_edition ? 'Enregistrer les modifications' : 'Enregistrer'),
+              label: Text(
+                  _edition ? 'Enregistrer les modifications' : 'Enregistrer'),
             ),
             const SizedBox(height: 24),
           ],
         ),
       ),
     );
+  }
+
+  String _libellePartie(PartiePersonnel partie) {
+    switch (partie) {
+      case PartiePersonnel.identite:
+        return 'Identification';
+      case PartiePersonnel.famille:
+        return 'Famille et contact';
+      case PartiePersonnel.formation:
+        return 'Formation et diplomes';
+      case PartiePersonnel.administratif:
+        return 'Donnees administratives';
+      case PartiePersonnel.affectation:
+        return 'Affectation';
+    }
   }
 
   Widget _titre(String texte) {
@@ -253,7 +303,8 @@ class _PersonnelFormScreenState extends State<PersonnelFormScreen> {
     );
   }
 
-  Widget _champDate(String label, String? valeur, ValueChanged<String?> onPick) {
+  Widget _champDate(
+      String label, String? valeur, ValueChanged<String?> onPick) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: InkWell(
