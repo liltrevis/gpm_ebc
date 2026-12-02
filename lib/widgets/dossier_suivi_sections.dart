@@ -8,428 +8,349 @@ import '../models/personnel.dart';
 import '../providers/auth_provider.dart';
 import '../providers/dossier_suivi_provider.dart';
 
-/// Dossier de suivi individuel : parcours (missions/stages/qualifications),
-/// punitions, dossier medical, notations mensuelles (/20) et historique.
-class DossierSuiviScreen extends StatefulWidget {
+/// Sections du dossier de suivi integrees directement dans la fiche d'un
+/// militaire : parcours (missions/stages/qualifications), punitions, dossier
+/// medical, notations mensuelles (/20) et historique personnel.
+class DossierSuiviSections extends StatefulWidget {
   final Personnel personnel;
-  const DossierSuiviScreen({super.key, required this.personnel});
+  const DossierSuiviSections({super.key, required this.personnel});
 
   @override
-  State<DossierSuiviScreen> createState() => _DossierSuiviScreenState();
+  State<DossierSuiviSections> createState() => _DossierSuiviSectionsState();
 }
 
-class _DossierSuiviScreenState extends State<DossierSuiviScreen>
-    with SingleTickerProviderStateMixin {
-  static const List<String> _onglets = [
-    'Parcours',
-    'Punitions',
-    'Médical',
-    'Notations',
-    'Historique',
-  ];
-
-  late final TabController _tab;
-  bool _premierChargement = true;
-
+class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   int get _militaireId => widget.personnel.id!;
 
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: _onglets.length, vsync: this);
-    _tab.addListener(_rafraichirFab);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _charger());
-  }
-
-  @override
-  void dispose() {
-    _tab.removeListener(_rafraichirFab);
-    _tab.dispose();
-    super.dispose();
-  }
-
-  void _rafraichirFab() {
-    if (!mounted) return;
-    setState(() {});
-  }
-
-  Future<void> _charger() async {
-    await context.read<DossierSuiviProvider>().charger(_militaireId);
-    if (mounted) setState(() => _premierChargement = false);
-  }
-
-  void _snack(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<DossierSuiviProvider>().charger(_militaireId);
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<DossierSuiviProvider>();
     final auth = context.watch<AuthProvider>();
+    if (!auth.peut(Perm.dossierRead)) return const SizedBox.shrink();
+
+    final provider = context.watch<DossierSuiviProvider>();
+    final pret = provider.militaireId == _militaireId && !provider.loading;
+    if (!pret) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
+
     final peutModifier = auth.peut(Perm.dossierUpdate);
     final peutMedical = auth.peut(Perm.dossierMedical);
-    final charger = provider.loading && _premierChargement;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dossier de suivi'),
-        bottom: TabBar(
-          controller: _tab,
-          isScrollable: true,
-          tabs: [for (final o in _onglets) Tab(text: o)],
-        ),
-      ),
-      floatingActionButton: peutModifier && _tab.index < 4
-          ? FloatingActionButton.extended(
-              onPressed: () => _ajouter(_tab.index),
-              icon: const Icon(Icons.add),
-              label: const Text('Ajouter'),
-            )
-          : null,
-      body: charger
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                _entete(context, provider),
-                Expanded(
-                  child: TabBarView(
-                    controller: _tab,
-                    children: [
-                      _listeParcours(provider, peutModifier),
-                      _listePunitions(provider, peutModifier),
-                      peutMedical
-                          ? _listeMedical(provider, peutModifier)
-                          : _accesRefuse(),
-                      _listeNotations(provider, peutModifier),
-                      _historique(provider),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionParcours(provider, peutModifier),
+        _sectionPunitions(provider, peutModifier),
+        if (peutMedical)
+          _sectionMedical(provider, peutModifier)
+        else
+          _sectionMedicalRefuse(),
+        _sectionNotations(provider, peutModifier),
+        _sectionHistorique(provider),
+      ],
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Entete
+  // Parcours
   // ---------------------------------------------------------------------------
-  Widget _entete(BuildContext context, DossierSuiviProvider provider) {
-    final p = widget.personnel;
-    final derniere = provider.derniereNotation;
-    final sousTitre = [
-      if ((p.gradeLibelle ?? p.gradeCode ?? '').isNotEmpty)
-        p.gradeLibelle ?? p.gradeCode ?? '',
-      if ((p.matricule ?? '').isNotEmpty) p.matricule ?? '',
-      if ((p.sectionLibelle ?? '').isNotEmpty) p.sectionLibelle ?? '',
-    ].join(' · ');
+  Widget _sectionParcours(
+      DossierSuiviProvider provider, bool peutModifier) {
+    return _carte(
+      titre: 'Missions, stages et parcours',
+      icone: Icons.route,
+      peutAjouter: peutModifier,
+      onAjouter: _formParcours,
+      vide: 'Aucune mission, stage, qualification ou activité enregistrée.',
+      enfants: [
+        for (final e in provider.parcours) _entreeParcours(e, provider, peutModifier),
+      ],
+    );
+  }
+
+  Widget _entreeParcours(
+    DossierParcours e,
+    DossierSuiviProvider provider,
+    bool peutModifier,
+  ) {
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: CircleAvatar(
+        radius: 16,
+        child: Icon(_iconeParcours(e.type), size: 18),
+      ),
+      title: Text(e.libelle),
+      subtitle: _sousTitre([
+        _ligneDate('Date', e.date),
+        kTypesParcours[e.type] ?? '',
+        if ((e.certificat ?? '').trim().isNotEmpty)
+          'Certificat : ${e.certificat}',
+        if ((e.lieu ?? '').trim().isNotEmpty) 'Lieu : ${e.lieu}',
+        if ((e.duree ?? '').trim().isNotEmpty) 'Durée : ${e.duree}',
+        if ((e.observation ?? '').trim().isNotEmpty) e.observation!,
+      ]),
+      isThreeLine: true,
+      trailing: peutModifier
+          ? _menu(
+              onEditer: () => _formParcours(e),
+              onSupprimer: () => _supprimer(
+                'Supprimer cette entrée du parcours ?',
+                () => provider.supprimerParcours(
+                  e.id!,
+                  utilisateurId: _utilisateurId,
+                  utilisateurNom: _utilisateurNom,
+                ),
+              ),
+            )
+          : null,
+      onTap: peutModifier ? () => _formParcours(e) : null,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Punitions
+  // ---------------------------------------------------------------------------
+  Widget _sectionPunitions(
+      DossierSuiviProvider provider, bool peutModifier) {
+    return _carte(
+      titre: 'Punitions',
+      icone: Icons.gavel,
+      peutAjouter: peutModifier,
+      onAjouter: _formPunition,
+      vide: 'Aucune punition enregistrée.',
+      enfants: [
+        for (final e in provider.punitions)
+          _entreePunition(e, provider, peutModifier),
+      ],
+    );
+  }
+
+  Widget _entreePunition(
+    DossierPunition e,
+    DossierSuiviProvider provider,
+    bool peutModifier,
+  ) {
+    final titre = (e.motif ?? '').trim().isEmpty ? 'Punition' : e.motif!;
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: CircleAvatar(
+        radius: 16,
+        backgroundColor: Theme.of(context).colorScheme.errorContainer,
+        child: Icon(Icons.gavel,
+            size: 18, color: Theme.of(context).colorScheme.onErrorContainer),
+      ),
+      title: Text(titre),
+      subtitle: _sousTitre([
+        _ligneDate('Date', e.date),
+        if ((e.sanction ?? '').trim().isNotEmpty)
+          'Sanction : ${e.sanction}',
+        if ((e.duree ?? '').trim().isNotEmpty) 'Durée : ${e.duree}',
+        if ((e.autorite ?? '').trim().isNotEmpty)
+          'Autorité : ${e.autorite}',
+        if ((e.reference ?? '').trim().isNotEmpty)
+          'Référence : ${e.reference}',
+        if ((e.observation ?? '').trim().isNotEmpty) e.observation!,
+      ]),
+      isThreeLine: true,
+      trailing: peutModifier
+          ? _menu(
+              onEditer: () => _formPunition(e),
+              onSupprimer: () => _supprimer(
+                'Supprimer cette punition ?',
+                () => provider.supprimerPunition(
+                  e.id!,
+                  utilisateurId: _utilisateurId,
+                  utilisateurNom: _utilisateurNom,
+                ),
+              ),
+            )
+          : null,
+      onTap: peutModifier ? () => _formPunition(e) : null,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Medical
+  // ---------------------------------------------------------------------------
+  Widget _sectionMedical(DossierSuiviProvider provider, bool peutModifier) {
+    return _carte(
+      titre: 'Dossier médical',
+      icone: Icons.local_hospital,
+      peutAjouter: peutModifier,
+      onAjouter: _formMedical,
+      vide: 'Aucune entrée au dossier médical.',
+      enfants: [
+        for (final e in provider.medical)
+          _entreeMedical(e, provider, peutModifier),
+      ],
+    );
+  }
+
+  Widget _entreeMedical(
+    DossierMedical e,
+    DossierSuiviProvider provider,
+    bool peutModifier,
+  ) {
+    final titre =
+        (e.maladie ?? '').trim().isEmpty ? 'Consultation' : e.maladie!;
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: CircleAvatar(
+        radius: 16,
+        backgroundColor: Theme.of(context).colorScheme.tertiaryContainer,
+        child: Icon(Icons.local_hospital,
+            size: 18,
+            color: Theme.of(context).colorScheme.onTertiaryContainer),
+      ),
+      title: Text(titre),
+      subtitle: _sousTitre([
+        _ligneDate('Date', e.date),
+        if ((e.aptitude ?? '').trim().isNotEmpty)
+          'Aptitude : ${e.aptitude}',
+        if ((e.traitement ?? '').trim().isNotEmpty)
+          'Traitement : ${e.traitement}',
+        if ((e.medecin ?? '').trim().isNotEmpty) 'Médecin : ${e.medecin}',
+        if ((e.infos ?? '').trim().isNotEmpty) e.infos!,
+      ]),
+      isThreeLine: true,
+      trailing: peutModifier
+          ? _menu(
+              onEditer: () => _formMedical(e),
+              onSupprimer: () => _supprimer(
+                'Supprimer cette entrée médicale ?',
+                () => provider.supprimerMedical(
+                  e.id!,
+                  utilisateurId: _utilisateurId,
+                  utilisateurNom: _utilisateurNom,
+                ),
+              ),
+            )
+          : null,
+      onTap: peutModifier ? () => _formMedical(e) : null,
+    );
+  }
+
+  Widget _sectionMedicalRefuse() {
     return Card(
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 24,
-              child: Text((p.gradeCode ?? '?').substring(0, 1)),
-            ),
+            const Icon(Icons.lock_outline),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(p.nomPrenoms,
-                      style: Theme.of(context).textTheme.titleMedium),
-                  if (sousTitre.isNotEmpty)
-                    Text(sousTitre,
-                        style: Theme.of(context).textTheme.bodySmall),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 12,
-                    children: [
-                      _compteur('Parcours', provider.parcours.length),
-                      _compteur('Punitions', provider.punitions.length),
-                      _compteur('Médical', provider.medical.length),
-                      _compteur('Notations', provider.notations.length),
-                    ],
-                  ),
-                ],
+              child: Text(
+                'Le dossier médical est réservé au Commandant et au chef de peloton.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-            if (derniere?.note != null)
-              Column(
-                children: [
-                  Text('Note',
-                      style: Theme.of(context).textTheme.bodySmall),
-                  Text(
-                    noteSur20(derniere!.note),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                ],
-              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _compteur(String libelle, int valeur) {
-    return Text('$libelle : $valeur',
-        style: Theme.of(context).textTheme.bodySmall);
-  }
-
-  Widget _accesRefuse() {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'Accès au dossier médical non autorisé.',
-          textAlign: TextAlign.center,
-        ),
-      ),
-    );
-  }
-
   // ---------------------------------------------------------------------------
-  // Onglet Parcours
+  // Notations mensuelles
   // ---------------------------------------------------------------------------
-  Widget _listeParcours(DossierSuiviProvider provider, bool peutModifier) {
-    if (provider.parcours.isEmpty) {
-      return _vide('Aucune mission, stage ou qualification enregistrée.');
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
-      itemCount: provider.parcours.length,
-      itemBuilder: (context, i) {
-        final e = provider.parcours[i];
-        return Card(
-          child: ListTile(
-            leading: CircleAvatar(child: Icon(_iconeParcours(e.type))),
-            title: Text(e.libelle),
-            subtitle: _sousTitre([
-              _ligneDate('Date', e.date),
-              kTypesParcours[e.type] ?? '',
-              if ((e.certificat ?? '').trim().isNotEmpty)
-                'Certificat : ${e.certificat}',
-              if ((e.lieu ?? '').trim().isNotEmpty) 'Lieu : ${e.lieu}',
-              if ((e.duree ?? '').trim().isNotEmpty) 'Durée : ${e.duree}',
-              if ((e.observation ?? '').trim().isNotEmpty) e.observation!,
-            ]),
-            isThreeLine: true,
-            trailing: peutModifier
-                ? _menu(
-                    onEditer: () => _formParcours(e),
-                    onSupprimer: () => _supprimer(
-                      'Supprimer cette entrée du parcours ?',
-                      () => provider.supprimerParcours(
-                        e.id!,
-                        utilisateurId: context.read<AuthProvider>().user?.id,
-                        utilisateurNom:
-                            context.read<AuthProvider>().user?.nomComplet,
-                      ),
-                    ),
-                  )
-                : null,
-            onTap: peutModifier ? () => _formParcours(e) : null,
-          ),
-        );
-      },
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Onglet Punitions
-  // ---------------------------------------------------------------------------
-  Widget _listePunitions(DossierSuiviProvider provider, bool peutModifier) {
-    if (provider.punitions.isEmpty) {
-      return _vide('Aucune punition enregistrée.');
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
-      itemCount: provider.punitions.length,
-      itemBuilder: (context, i) {
-        final e = provider.punitions[i];
-        final titre = (e.motif ?? '').trim().isEmpty ? 'Punition' : e.motif!;
-        return Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Theme.of(context).colorScheme.errorContainer,
-              child: Icon(Icons.gavel,
-                  color: Theme.of(context).colorScheme.onErrorContainer),
-            ),
-            title: Text(titre),
-            subtitle: _sousTitre([
-              _ligneDate('Date', e.date),
-              if ((e.sanction ?? '').trim().isNotEmpty)
-                'Sanction : ${e.sanction}',
-              if ((e.duree ?? '').trim().isNotEmpty) 'Durée : ${e.duree}',
-              if ((e.autorite ?? '').trim().isNotEmpty)
-                'Autorité : ${e.autorite}',
-              if ((e.reference ?? '').trim().isNotEmpty)
-                'Référence : ${e.reference}',
-              if ((e.observation ?? '').trim().isNotEmpty) e.observation!,
-            ]),
-            isThreeLine: true,
-            trailing: peutModifier
-                ? _menu(
-                    onEditer: () => _formPunition(e),
-                    onSupprimer: () => _supprimer(
-                      'Supprimer cette punition ?',
-                      () => provider.supprimerPunition(
-                        e.id!,
-                        utilisateurId: context.read<AuthProvider>().user?.id,
-                        utilisateurNom:
-                            context.read<AuthProvider>().user?.nomComplet,
-                      ),
-                    ),
-                  )
-                : null,
-            onTap: peutModifier ? () => _formPunition(e) : null,
-          ),
-        );
-      },
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Onglet Medical
-  // ---------------------------------------------------------------------------
-  Widget _listeMedical(DossierSuiviProvider provider, bool peutModifier) {
-    if (provider.medical.isEmpty) {
-      return _vide('Aucune entrée au dossier médical.');
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
-      itemCount: provider.medical.length,
-      itemBuilder: (context, i) {
-        final e = provider.medical[i];
-        final titre =
-            (e.maladie ?? '').trim().isEmpty ? 'Consultation' : e.maladie!;
-        return Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Theme.of(context).colorScheme.tertiaryContainer,
-              child: Icon(Icons.local_hospital,
-                  color: Theme.of(context).colorScheme.onTertiaryContainer),
-            ),
-            title: Text(titre),
-            subtitle: _sousTitre([
-              _ligneDate('Date', e.date),
-              if ((e.aptitude ?? '').trim().isNotEmpty)
-                'Aptitude : ${e.aptitude}',
-              if ((e.traitement ?? '').trim().isNotEmpty)
-                'Traitement : ${e.traitement}',
-              if ((e.medecin ?? '').trim().isNotEmpty)
-                'Médecin : ${e.medecin}',
-              if ((e.infos ?? '').trim().isNotEmpty) e.infos!,
-            ]),
-            isThreeLine: true,
-            trailing: peutModifier
-                ? _menu(
-                    onEditer: () => _formMedical(e),
-                    onSupprimer: () => _supprimer(
-                      'Supprimer cette entrée médicale ?',
-                      () => provider.supprimerMedical(
-                        e.id!,
-                        utilisateurId: context.read<AuthProvider>().user?.id,
-                        utilisateurNom:
-                            context.read<AuthProvider>().user?.nomComplet,
-                      ),
-                    ),
-                  )
-                : null,
-            onTap: peutModifier ? () => _formMedical(e) : null,
-          ),
-        );
-      },
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Onglet Notations
-  // ---------------------------------------------------------------------------
-  Widget _listeNotations(DossierSuiviProvider provider, bool peutModifier) {
+  Widget _sectionNotations(
+      DossierSuiviProvider provider, bool peutModifier) {
     final derniere = provider.derniereNotation;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
-      children: [
-        Card(
-          color: Theme.of(context).colorScheme.secondaryContainer,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
+    return _carte(
+      titre: 'Notations et manière de servir',
+      icone: Icons.star,
+      peutAjouter: peutModifier,
+      onAjouter: _formNotation,
+      vide: 'Aucune notation mensuelle.',
+      enfants: [
+        if (derniere != null &&
+            ((derniere.forces ?? '').trim().isNotEmpty ||
+                (derniere.faiblesses ?? '').trim().isNotEmpty ||
+                (derniere.appreciation ?? '').trim().isNotEmpty))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Manière habituelle de servir',
-                    style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 6),
-                if (derniere == null)
-                  const Text('Aucune appréciation enregistrée.')
-                else ...[
-                  if ((derniere.forces ?? '').trim().isNotEmpty)
-                    _appreciation('Forces', derniere.forces!),
-                  if ((derniere.faiblesses ?? '').trim().isNotEmpty)
-                    _appreciation('Faiblesses', derniere.faiblesses!),
-                  if ((derniere.appreciation ?? '').trim().isNotEmpty)
-                    _appreciation('Appréciation', derniere.appreciation!),
-                ],
+                    style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 4),
+                if ((derniere.forces ?? '').trim().isNotEmpty)
+                  _appreciation('Forces', derniere.forces!),
+                if ((derniere.faiblesses ?? '').trim().isNotEmpty)
+                  _appreciation('Faiblesses', derniere.faiblesses!),
+                if ((derniere.appreciation ?? '').trim().isNotEmpty)
+                  _appreciation('Appréciation', derniere.appreciation!),
               ],
             ),
           ),
-        ),
-        if (provider.notations.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Text('Aucune notation mensuelle.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium),
-          )
-        else
-          for (final e in provider.notations)
-            Card(
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                  child: Icon(Icons.star,
-                      color:
-                          Theme.of(context).colorScheme.onPrimaryContainer),
-                ),
-                title: Text(libellePeriode(e.periode)),
-                subtitle: _sousTitre([
-                  if (e.note != null) 'Note : ${noteSur20(e.note)}',
-                  if ((e.appreciation ?? '').trim().isNotEmpty)
-                    e.appreciation!,
-                  if ((e.evaluateur ?? '').trim().isNotEmpty)
-                    'Évaluateur : ${e.evaluateur}',
-                  _ligneDate('Date', e.date),
-                ]),
-                trailing: peutModifier
-                    ? _menu(
-                        onEditer: () => _formNotation(e),
-                        onSupprimer: () => _supprimer(
-                          'Supprimer cette notation ?',
-                          () => provider.supprimerNotation(
-                            e.id!,
-                            utilisateurId:
-                                context.read<AuthProvider>().user?.id,
-                            utilisateurNom:
-                                context.read<AuthProvider>().user?.nomComplet,
-                          ),
-                        ),
-                      )
-                    : null,
-                onTap: peutModifier ? () => _formNotation(e) : null,
-              ),
-            ),
+        for (final e in provider.notations)
+          _entreeNotation(e, provider, peutModifier),
       ],
+    );
+  }
+
+  Widget _entreeNotation(
+    DossierNotation e,
+    DossierSuiviProvider provider,
+    bool peutModifier,
+  ) {
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: CircleAvatar(
+        radius: 16,
+        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+        child: Icon(Icons.star,
+            size: 18,
+            color: Theme.of(context).colorScheme.onPrimaryContainer),
+      ),
+      title: Text(libellePeriode(e.periode)),
+      subtitle: _sousTitre([
+        if (e.note != null) 'Note : ${noteSur20(e.note)}',
+        if ((e.appreciation ?? '').trim().isNotEmpty) e.appreciation!,
+        if ((e.evaluateur ?? '').trim().isNotEmpty)
+          'Évaluateur : ${e.evaluateur}',
+        _ligneDate('Date', e.date),
+      ]),
+      isThreeLine: true,
+      trailing: peutModifier
+          ? _menu(
+              onEditer: () => _formNotation(e),
+              onSupprimer: () => _supprimer(
+                'Supprimer cette notation ?',
+                () => provider.supprimerNotation(
+                  e.id!,
+                  utilisateurId: _utilisateurId,
+                  utilisateurNom: _utilisateurNom,
+                ),
+              ),
+            )
+          : null,
+      onTap: peutModifier ? () => _formNotation(e) : null,
     );
   }
 
   Widget _appreciation(String libelle, String valeur) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Text.rich(TextSpan(children: [
         TextSpan(
             text: '$libelle : ',
@@ -440,57 +361,95 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
   }
 
   // ---------------------------------------------------------------------------
-  // Onglet Historique
+  // Historique
   // ---------------------------------------------------------------------------
-  Widget _historique(DossierSuiviProvider provider) {
-    if (provider.historique.isEmpty) {
-      return _vide('Aucun événement dans l\'historique.');
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
-      itemCount: provider.historique.length,
-      itemBuilder: (context, i) {
-        final e = provider.historique[i];
-        final couleur = _couleurEvenement(e.categorie);
-        return Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: couleur.withValues(alpha: 0.15),
-              child: Icon(_iconeEvenement(e.categorie), color: couleur),
-            ),
-            title: Text(e.titre),
-            subtitle: _sousTitre([
-              _ligneDate('Date', e.date),
-              kCategoriesEvenement[e.categorie] ?? '',
-              if ((e.detail ?? '').trim().isNotEmpty) e.detail!,
-            ]),
-            isThreeLine: true,
-          ),
-        );
-      },
+  Widget _sectionHistorique(DossierSuiviProvider provider) {
+    return _carte(
+      titre: 'Historique personnel',
+      icone: Icons.history,
+      peutAjouter: false,
+      onAjouter: () {},
+      vide: 'Aucun événement dans l\'historique.',
+      enfants: [
+        for (final e in provider.historique) _entreeHistorique(e),
+      ],
+    );
+  }
+
+  Widget _entreeHistorique(EvenementDossier e) {
+    final couleur = _couleurEvenement(e.categorie);
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: CircleAvatar(
+        radius: 16,
+        backgroundColor: couleur.withValues(alpha: 0.15),
+        child: Icon(_iconeEvenement(e.categorie), size: 18, color: couleur),
+      ),
+      title: Text(e.titre),
+      subtitle: _sousTitre([
+        _ligneDate('Date', e.date),
+        kCategoriesEvenement[e.categorie] ?? '',
+        if ((e.detail ?? '').trim().isNotEmpty) e.detail!,
+      ]),
+      isThreeLine: true,
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Ajout / edition
+  // Carte de section
   // ---------------------------------------------------------------------------
-  void _ajouter(int onglet) {
-    switch (onglet) {
-      case 0:
-        _formParcours();
-        break;
-      case 1:
-        _formPunition();
-        break;
-      case 2:
-        _formMedical();
-        break;
-      case 3:
-        _formNotation();
-        break;
-    }
+  Widget _carte({
+    required String titre,
+    required IconData icone,
+    required bool peutAjouter,
+    required VoidCallback onAjouter,
+    required List<Widget> enfants,
+    required String vide,
+  }) {
+    final theme = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 2, 4, 0),
+              child: Row(
+                children: [
+                  Icon(icone, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(titre, style: theme.textTheme.titleSmall),
+                  ),
+                  if (peutAjouter)
+                    TextButton.icon(
+                      onPressed: onAjouter,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Ajouter'),
+                    ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            if (enfants.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+                child: Text(vide, style: theme.textTheme.bodySmall),
+              )
+            else
+              ...enfants,
+          ],
+        ),
+      ),
+    );
   }
 
+  // ---------------------------------------------------------------------------
+  // Formulaires
+  // ---------------------------------------------------------------------------
   Future<void> _formParcours([DossierParcours? entree]) async {
     final date = TextEditingController(text: entree?.date ?? '');
     final libelle = TextEditingController(text: entree?.libelle ?? '');
@@ -508,7 +467,9 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text(entree == null ? 'Nouvelle entrée de parcours' : 'Modifier le parcours'),
+          title: Text(entree == null
+              ? 'Nouvelle entrée de parcours'
+              : 'Modifier le parcours'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -564,7 +525,8 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Annuler')),
             FilledButton(
               onPressed: () async {
                 if (libelle.text.trim().isEmpty) {
@@ -620,7 +582,9 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text(entree == null ? 'Nouvelle punition' : 'Modifier la punition'),
+          title: Text(entree == null
+              ? 'Nouvelle punition'
+              : 'Modifier la punition'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -671,7 +635,8 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Annuler')),
             FilledButton(
               onPressed: () async {
                 if (motif.text.trim().isEmpty) {
@@ -701,7 +666,15 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
         ),
       ),
     );
-    for (final c in [date, motif, sanction, duree, autorite, reference, observation]) {
+    for (final c in [
+      date,
+      motif,
+      sanction,
+      duree,
+      autorite,
+      reference,
+      observation,
+    ]) {
       c.dispose();
     }
     if (enregistre == true) _snack('Punition enregistrée.');
@@ -746,8 +719,7 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: aptitude,
-                    decoration:
-                        const InputDecoration(labelText: 'Aptitude'),
+                    decoration: const InputDecoration(labelText: 'Aptitude'),
                     items: [
                       for (final a in kAptitudesMedicales)
                         DropdownMenuItem(value: a, child: Text(a)),
@@ -756,8 +728,8 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
                   ),
                   TextField(
                     controller: medecin,
-                    decoration:
-                        const InputDecoration(labelText: 'Médecin / structure'),
+                    decoration: const InputDecoration(
+                        labelText: 'Médecin / structure'),
                   ),
                   TextField(
                     controller: infos,
@@ -778,7 +750,8 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Annuler')),
             FilledButton(
               onPressed: () async {
                 if (maladie.text.trim().isEmpty) {
@@ -895,18 +868,21 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Annuler')),
             FilledButton(
               onPressed: () async {
                 final p = periode.text.trim();
                 if (!_periodeValide(p)) {
-                  setD(() =>
-                      erreur = 'Période attendue au format AAAA-MM.');
+                  setD(
+                      () => erreur = 'Période attendue au format AAAA-MM.');
                   return;
                 }
-                final n = double.tryParse(note.text.trim().replaceAll(',', '.'));
+                final n =
+                    double.tryParse(note.text.trim().replaceAll(',', '.'));
                 if (n == null || n < 0 || n > 20) {
-                  setD(() => erreur = 'La note doit être comprise entre 0 et 20.');
+                  setD(() =>
+                      erreur = 'La note doit être comprise entre 0 et 20.');
                   return;
                 }
                 await provider.enregistrerNotation(
@@ -949,13 +925,13 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
   // ---------------------------------------------------------------------------
   // Petits utilitaires d'interface
   // ---------------------------------------------------------------------------
-  Widget _vide(String message) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Text(message, textAlign: TextAlign.center),
-      ),
-    );
+  int? get _utilisateurId => context.read<AuthProvider>().user?.id;
+  String? get _utilisateurNom => context.read<AuthProvider>().user?.nomComplet;
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _menu({
@@ -1024,7 +1000,7 @@ class _DossierSuiviScreenState extends State<DossierSuiviScreen>
 
   String _ligneDate(String libelle, String? date) {
     final d = formatDateFr(date);
-    return d.isEmpty ? '' : '$libelle : $d';
+    return d.isEmpty || d == '-' ? '' : '$libelle : $d';
   }
 
   Widget _champDate(TextEditingController controller, String label) {
