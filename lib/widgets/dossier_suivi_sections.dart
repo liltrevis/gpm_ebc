@@ -69,16 +69,20 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // ---------------------------------------------------------------------------
   // Parcours
   // ---------------------------------------------------------------------------
-  Widget _sectionParcours(
-      DossierSuiviProvider provider, bool peutModifier) {
-    return _carte(
+  Widget _sectionParcours(DossierSuiviProvider provider, bool peutModifier) {
+    return _carteRubrique(
       titre: 'Missions, stages et parcours',
-      icone: Icons.route,
       peutAjouter: peutModifier,
       onAjouter: _formParcours,
       vide: 'Aucune mission, stage, qualification ou activité enregistrée.',
       enfants: [
-        for (final e in provider.parcours) _entreeParcours(e, provider, peutModifier),
+        for (var i = 0; i < provider.parcours.length; i++)
+          _entreeParcours(
+            provider.parcours[i],
+            provider,
+            peutModifier,
+            premier: i == 0,
+          ),
       ],
     );
   }
@@ -86,57 +90,50 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   Widget _entreeParcours(
     DossierParcours e,
     DossierSuiviProvider provider,
-    bool peutModifier,
-  ) {
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      leading: CircleAvatar(
-        radius: 16,
-        child: Icon(_iconeParcours(e.type), size: 18),
+    bool peutModifier, {
+    required bool premier,
+  }) {
+    return _entreeRubrique(
+      titre: e.libelle,
+      premier: premier,
+      peutModifier: peutModifier,
+      onEditer: () => _formParcours(e),
+      onSupprimer: () => _supprimer(
+        'Supprimer cette entrée du parcours ?',
+        () => provider.supprimerParcours(
+          e.id!,
+          utilisateurId: _utilisateurId,
+          utilisateurNom: _utilisateurNom,
+        ),
       ),
-      title: Text(e.libelle),
-      subtitle: _sousTitre([
-        _ligneDate('Date', e.date),
-        kTypesParcours[e.type] ?? '',
-        if ((e.certificat ?? '').trim().isNotEmpty)
-          'Certificat : ${e.certificat}',
-        if ((e.lieu ?? '').trim().isNotEmpty) 'Lieu : ${e.lieu}',
-        if ((e.duree ?? '').trim().isNotEmpty) 'Durée : ${e.duree}',
-        if ((e.observation ?? '').trim().isNotEmpty) e.observation!,
-      ]),
-      isThreeLine: true,
-      trailing: peutModifier
-          ? _menu(
-              onEditer: () => _formParcours(e),
-              onSupprimer: () => _supprimer(
-                'Supprimer cette entrée du parcours ?',
-                () => provider.supprimerParcours(
-                  e.id!,
-                  utilisateurId: _utilisateurId,
-                  utilisateurNom: _utilisateurNom,
-                ),
-              ),
-            )
-          : null,
-      onTap: peutModifier ? () => _formParcours(e) : null,
+      lignes: [
+        _ligneRubrique('Type', kTypesParcours[e.type] ?? ''),
+        _ligneRubrique('Date', formatDateFr(e.date)),
+        _ligneRubrique('Certificat', e.certificat),
+        _ligneRubrique('Lieu', e.lieu),
+        _ligneRubrique('Durée', e.duree),
+        _ligneRubrique('Observation', e.observation),
+      ],
     );
   }
 
   // ---------------------------------------------------------------------------
   // Punitions
   // ---------------------------------------------------------------------------
-  Widget _sectionPunitions(
-      DossierSuiviProvider provider, bool peutModifier) {
-    return _carte(
+  Widget _sectionPunitions(DossierSuiviProvider provider, bool peutModifier) {
+    return _carteRubrique(
       titre: 'Punitions',
-      icone: Icons.gavel,
       peutAjouter: peutModifier,
       onAjouter: _formPunition,
       vide: 'Aucune punition enregistrée.',
       enfants: [
-        for (final e in provider.punitions)
-          _entreePunition(e, provider, peutModifier),
+        for (var i = 0; i < provider.punitions.length; i++)
+          _entreePunition(
+            provider.punitions[i],
+            provider,
+            peutModifier,
+            premier: i == 0,
+          ),
       ],
     );
   }
@@ -144,45 +141,31 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   Widget _entreePunition(
     DossierPunition e,
     DossierSuiviProvider provider,
-    bool peutModifier,
-  ) {
+    bool peutModifier, {
+    required bool premier,
+  }) {
     final titre = (e.motif ?? '').trim().isEmpty ? 'Punition' : e.motif!;
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      leading: CircleAvatar(
-        radius: 16,
-        backgroundColor: Theme.of(context).colorScheme.errorContainer,
-        child: Icon(Icons.gavel,
-            size: 18, color: Theme.of(context).colorScheme.onErrorContainer),
+    return _entreeRubrique(
+      titre: titre,
+      premier: premier,
+      peutModifier: peutModifier,
+      onEditer: () => _formPunition(e),
+      onSupprimer: () => _supprimer(
+        'Supprimer cette punition ?',
+        () => provider.supprimerPunition(
+          e.id!,
+          utilisateurId: _utilisateurId,
+          utilisateurNom: _utilisateurNom,
+        ),
       ),
-      title: Text(titre),
-      subtitle: _sousTitre([
-        _ligneDate('Date', e.date),
-        if ((e.sanction ?? '').trim().isNotEmpty)
-          'Sanction : ${e.sanction}',
-        if ((e.duree ?? '').trim().isNotEmpty) 'Durée : ${e.duree}',
-        if ((e.autorite ?? '').trim().isNotEmpty)
-          'Autorité : ${e.autorite}',
-        if ((e.reference ?? '').trim().isNotEmpty)
-          'Référence : ${e.reference}',
-        if ((e.observation ?? '').trim().isNotEmpty) e.observation!,
-      ]),
-      isThreeLine: true,
-      trailing: peutModifier
-          ? _menu(
-              onEditer: () => _formPunition(e),
-              onSupprimer: () => _supprimer(
-                'Supprimer cette punition ?',
-                () => provider.supprimerPunition(
-                  e.id!,
-                  utilisateurId: _utilisateurId,
-                  utilisateurNom: _utilisateurNom,
-                ),
-              ),
-            )
-          : null,
-      onTap: peutModifier ? () => _formPunition(e) : null,
+      lignes: [
+        _ligneRubrique('Date', formatDateFr(e.date)),
+        _ligneRubrique('Sanction', e.sanction),
+        _ligneRubrique('Durée', e.duree),
+        _ligneRubrique('Autorité', e.autorite),
+        _ligneRubrique('Référence', e.reference),
+        _ligneRubrique('Observation', e.observation),
+      ],
     );
   }
 
@@ -190,15 +173,19 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // Medical
   // ---------------------------------------------------------------------------
   Widget _sectionMedical(DossierSuiviProvider provider, bool peutModifier) {
-    return _carte(
+    return _carteRubrique(
       titre: 'Dossier médical',
-      icone: Icons.local_hospital,
       peutAjouter: peutModifier,
       onAjouter: _formMedical,
       vide: 'Aucune entrée au dossier médical.',
       enfants: [
-        for (final e in provider.medical)
-          _entreeMedical(e, provider, peutModifier),
+        for (var i = 0; i < provider.medical.length; i++)
+          _entreeMedical(
+            provider.medical[i],
+            provider,
+            peutModifier,
+            premier: i == 0,
+          ),
       ],
     );
   }
@@ -206,45 +193,31 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   Widget _entreeMedical(
     DossierMedical e,
     DossierSuiviProvider provider,
-    bool peutModifier,
-  ) {
+    bool peutModifier, {
+    required bool premier,
+  }) {
     final titre =
         (e.maladie ?? '').trim().isEmpty ? 'Consultation' : e.maladie!;
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      leading: CircleAvatar(
-        radius: 16,
-        backgroundColor: Theme.of(context).colorScheme.tertiaryContainer,
-        child: Icon(Icons.local_hospital,
-            size: 18,
-            color: Theme.of(context).colorScheme.onTertiaryContainer),
+    return _entreeRubrique(
+      titre: titre,
+      premier: premier,
+      peutModifier: peutModifier,
+      onEditer: () => _formMedical(e),
+      onSupprimer: () => _supprimer(
+        'Supprimer cette entrée médicale ?',
+        () => provider.supprimerMedical(
+          e.id!,
+          utilisateurId: _utilisateurId,
+          utilisateurNom: _utilisateurNom,
+        ),
       ),
-      title: Text(titre),
-      subtitle: _sousTitre([
-        _ligneDate('Date', e.date),
-        if ((e.aptitude ?? '').trim().isNotEmpty)
-          'Aptitude : ${e.aptitude}',
-        if ((e.traitement ?? '').trim().isNotEmpty)
-          'Traitement : ${e.traitement}',
-        if ((e.medecin ?? '').trim().isNotEmpty) 'Médecin : ${e.medecin}',
-        if ((e.infos ?? '').trim().isNotEmpty) e.infos!,
-      ]),
-      isThreeLine: true,
-      trailing: peutModifier
-          ? _menu(
-              onEditer: () => _formMedical(e),
-              onSupprimer: () => _supprimer(
-                'Supprimer cette entrée médicale ?',
-                () => provider.supprimerMedical(
-                  e.id!,
-                  utilisateurId: _utilisateurId,
-                  utilisateurNom: _utilisateurNom,
-                ),
-              ),
-            )
-          : null,
-      onTap: peutModifier ? () => _formMedical(e) : null,
+      lignes: [
+        _ligneRubrique('Date', formatDateFr(e.date)),
+        _ligneRubrique('Aptitude', e.aptitude),
+        _ligneRubrique('Traitement', e.traitement),
+        _ligneRubrique('Médecin', e.medecin),
+        _ligneRubrique('Informations', e.infos),
+      ],
     );
   }
 
@@ -271,8 +244,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // ---------------------------------------------------------------------------
   // Notations mensuelles
   // ---------------------------------------------------------------------------
-  Widget _sectionNotations(
-      DossierSuiviProvider provider, bool peutModifier) {
+  Widget _sectionNotations(DossierSuiviProvider provider, bool peutModifier) {
     final derniere = provider.derniereNotation;
     return _carte(
       titre: 'Notations et manière de servir',
@@ -320,8 +292,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
         radius: 16,
         backgroundColor: Theme.of(context).colorScheme.primaryContainer,
         child: Icon(Icons.star,
-            size: 18,
-            color: Theme.of(context).colorScheme.onPrimaryContainer),
+            size: 18, color: Theme.of(context).colorScheme.onPrimaryContainer),
       ),
       title: Text(libellePeriode(e.periode)),
       subtitle: _sousTitre([
@@ -364,61 +335,23 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // ---------------------------------------------------------------------------
   // Dotation (arme individuelle et tenues)
   // ---------------------------------------------------------------------------
-  Widget _sectionDotation(
-      DossierSuiviProvider provider, bool peutModifier) {
+  Widget _sectionDotation(DossierSuiviProvider provider, bool peutModifier) {
     final dotation = provider.dotation;
     final arme = (dotation?.armeIndividuelle ?? '').trim();
     final tenues = dotation?.tenues ?? const <String>[];
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Dotation',
-                      style: theme.textTheme.titleSmall),
-                ),
-                if (peutModifier)
-                  TextButton.icon(
-                    onPressed: _formDotation,
-                    icon: Icon(
-                        dotation == null ? Icons.add : Icons.edit,
-                        size: 18),
-                    label: Text(dotation == null ? 'Ajouter' : 'Modifier'),
-                  ),
-              ],
-            ),
-            const Divider(),
-            _ligneDotation('Arme individuelle', arme),
-            _ligneDotation(
-              'Tenues',
-              tenues.isEmpty ? '' : tenues.join('\n'),
-            ),
-          ],
+    return _carteRubrique(
+      titre: 'Dotation',
+      peutAjouter: peutModifier,
+      onAjouter: _formDotation,
+      libelleAjouter: dotation == null ? 'Ajouter' : 'Modifier',
+      vide: 'Aucune dotation renseignée.',
+      enfants: [
+        _ligneRubrique('Arme individuelle', arme),
+        _ligneRubrique(
+          'Tenues',
+          tenues.isEmpty ? null : tenues.join('\n'),
         ),
-      ),
-    );
-  }
-
-  Widget _ligneDotation(String libelle, String valeur) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: 150, child: Text(libelle)),
-          Expanded(
-            child: Text(
-              valeur.trim().isEmpty ? '-' : valeur,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -455,6 +388,102 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
         if ((e.detail ?? '').trim().isNotEmpty) e.detail!,
       ]),
       isThreeLine: true,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rubriques au style de la fiche du personnel
+  // ---------------------------------------------------------------------------
+  Widget _carteRubrique({
+    required String titre,
+    required bool peutAjouter,
+    required VoidCallback onAjouter,
+    required List<Widget> enfants,
+    required String vide,
+    String libelleAjouter = 'Ajouter',
+  }) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(titre, style: theme.textTheme.titleSmall),
+                ),
+                if (peutAjouter)
+                  TextButton.icon(
+                    onPressed: onAjouter,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text(libelleAjouter),
+                  ),
+              ],
+            ),
+            const Divider(),
+            if (enfants.isEmpty)
+              Text(vide, style: theme.textTheme.bodySmall)
+            else
+              ...enfants,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _entreeRubrique({
+    required String titre,
+    required bool premier,
+    required bool peutModifier,
+    required VoidCallback onEditer,
+    required VoidCallback onSupprimer,
+    required List<Widget> lignes,
+  }) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!premier) const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  titre,
+                  style: theme.textTheme.labelLarge
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ),
+              if (peutModifier)
+                _menu(onEditer: onEditer, onSupprimer: onSupprimer),
+            ],
+          ),
+        ),
+        ...lignes,
+        const SizedBox(height: 6),
+      ],
+    );
+  }
+
+  Widget _ligneRubrique(String libelle, String? valeur) {
+    final texte = (valeur ?? '').trim();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 150, child: Text(libelle)),
+          Expanded(
+            child: Text(
+              texte.isEmpty ? '-' : texte,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -518,8 +547,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
     final certificat = TextEditingController(text: entree?.certificat ?? '');
     final lieu = TextEditingController(text: entree?.lieu ?? '');
     final duree = TextEditingController(text: entree?.duree ?? '');
-    final observation =
-        TextEditingController(text: entree?.observation ?? '');
+    final observation = TextEditingController(text: entree?.observation ?? '');
     var type = entree?.type ?? TypeParcours.mission;
     String? erreur;
     final provider = context.read<DossierSuiviProvider>();
@@ -556,8 +584,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                   ),
                   TextField(
                     controller: certificat,
-                    decoration: const InputDecoration(
-                        labelText: 'Certificat obtenu'),
+                    decoration:
+                        const InputDecoration(labelText: 'Certificat obtenu'),
                   ),
                   TextField(
                     controller: lieu,
@@ -571,8 +599,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                   TextField(
                     controller: observation,
                     maxLines: 2,
-                    decoration:
-                        const InputDecoration(labelText: 'Observation'),
+                    decoration: const InputDecoration(labelText: 'Observation'),
                   ),
                   if (erreur != null)
                     Padding(
@@ -634,8 +661,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
     final duree = TextEditingController(text: entree?.duree ?? '');
     final autorite = TextEditingController(text: entree?.autorite ?? '');
     final reference = TextEditingController(text: entree?.reference ?? '');
-    final observation =
-        TextEditingController(text: entree?.observation ?? '');
+    final observation = TextEditingController(text: entree?.observation ?? '');
     String? erreur;
     final provider = context.read<DossierSuiviProvider>();
     final auth = context.read<AuthProvider>();
@@ -644,9 +670,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text(entree == null
-              ? 'Nouvelle punition'
-              : 'Modifier la punition'),
+          title: Text(
+              entree == null ? 'Nouvelle punition' : 'Modifier la punition'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -661,8 +686,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                   ),
                   TextField(
                     controller: sanction,
-                    decoration: const InputDecoration(
-                        labelText: 'Sanction infligée'),
+                    decoration:
+                        const InputDecoration(labelText: 'Sanction infligée'),
                   ),
                   TextField(
                     controller: duree,
@@ -681,8 +706,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                   TextField(
                     controller: observation,
                     maxLines: 2,
-                    decoration:
-                        const InputDecoration(labelText: 'Observation'),
+                    decoration: const InputDecoration(labelText: 'Observation'),
                   ),
                   if (erreur != null)
                     Padding(
@@ -748,9 +772,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
     final traitement = TextEditingController(text: entree?.traitement ?? '');
     final infos = TextEditingController(text: entree?.infos ?? '');
     final medecin = TextEditingController(text: entree?.medecin ?? '');
-    String? aptitude = (entree?.aptitude ?? '').trim().isEmpty
-        ? null
-        : entree!.aptitude;
+    String? aptitude =
+        (entree?.aptitude ?? '').trim().isEmpty ? null : entree!.aptitude;
     String? erreur;
     final provider = context.read<DossierSuiviProvider>();
     final auth = context.read<AuthProvider>();
@@ -771,13 +794,12 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                   _champDate(date, 'Date'),
                   TextField(
                     controller: maladie,
-                    decoration:
-                        const InputDecoration(labelText: 'Maladie *'),
+                    decoration: const InputDecoration(labelText: 'Maladie *'),
                   ),
                   TextField(
                     controller: traitement,
-                    decoration: const InputDecoration(
-                        labelText: 'Traitement obtenu'),
+                    decoration:
+                        const InputDecoration(labelText: 'Traitement obtenu'),
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: aptitude,
@@ -790,8 +812,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                   ),
                   TextField(
                     controller: medecin,
-                    decoration: const InputDecoration(
-                        labelText: 'Médecin / structure'),
+                    decoration:
+                        const InputDecoration(labelText: 'Médecin / structure'),
                   ),
                   TextField(
                     controller: infos,
@@ -849,8 +871,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   }
 
   Future<void> _formNotation([DossierNotation? entree]) async {
-    final periode = TextEditingController(
-        text: entree?.periode ?? _periodeCourante());
+    final periode =
+        TextEditingController(text: entree?.periode ?? _periodeCourante());
     final note = TextEditingController(
         text: entree?.note == null ? '' : _nombre(entree!.note!));
     final appreciation =
@@ -885,8 +907,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                   ),
                   TextField(
                     controller: note,
-                    keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true),
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(
                       labelText: 'Note /20 *',
                       hintText: 'ex : 15 ou 15,5',
@@ -908,13 +930,11 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                     controller: faiblesses,
                     maxLines: 2,
                     decoration: const InputDecoration(
-                        labelText:
-                            'Faiblesses (manière habituelle de servir)'),
+                        labelText: 'Faiblesses (manière habituelle de servir)'),
                   ),
                   TextField(
                     controller: evaluateur,
-                    decoration:
-                        const InputDecoration(labelText: 'Évaluateur'),
+                    decoration: const InputDecoration(labelText: 'Évaluateur'),
                   ),
                   _champDate(date, 'Date de notation'),
                   if (erreur != null)
@@ -936,8 +956,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
               onPressed: () async {
                 final p = periode.text.trim();
                 if (!_periodeValide(p)) {
-                  setD(
-                      () => erreur = 'Période attendue au format AAAA-MM.');
+                  setD(() => erreur = 'Période attendue au format AAAA-MM.');
                   return;
                 }
                 final n =
@@ -985,10 +1004,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   }
 
   Future<void> _formDotation([DossierDotation? entree]) async {
-    final dotation =
-        entree ?? context.read<DossierSuiviProvider>().dotation;
-    final arme =
-        TextEditingController(text: dotation?.armeIndividuelle ?? '');
+    final dotation = entree ?? context.read<DossierSuiviProvider>().dotation;
+    final arme = TextEditingController(text: dotation?.armeIndividuelle ?? '');
     final tenue = TextEditingController();
     final tenues = <String>[...?dotation?.tenues];
     String? erreur;
@@ -1008,9 +1025,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text(dotation == null
-              ? 'Nouvelle dotation'
-              : 'Modifier la dotation'),
+          title: Text(
+              dotation == null ? 'Nouvelle dotation' : 'Modifier la dotation'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -1140,9 +1156,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
         PopupMenuItem(
           value: 'modifier',
           child: ListTile(
-              dense: true,
-              leading: Icon(Icons.edit),
-              title: Text('Modifier')),
+              dense: true, leading: Icon(Icons.edit), title: Text('Modifier')),
         ),
         PopupMenuItem(
           value: 'supprimer',
@@ -1180,10 +1194,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   }
 
   Widget _sousTitre(List<String> lignes) {
-    final texte = lignes
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .join('\n');
+    final texte =
+        lignes.map((l) => l.trim()).where((l) => l.isNotEmpty).join('\n');
     return Text(texte.isEmpty ? '-' : texte);
   }
 
@@ -1231,8 +1243,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
     return DateTime.tryParse(v);
   }
 
-  static String _iso(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-'
+  static String _iso(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
 
@@ -1252,19 +1263,6 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   static String _nombre(double valeur) {
     final entier = valeur == valeur.roundToDouble();
     return valeur.toStringAsFixed(entier ? 0 : 1);
-  }
-
-  IconData _iconeParcours(TypeParcours type) {
-    switch (type) {
-      case TypeParcours.mission:
-        return Icons.flight_takeoff;
-      case TypeParcours.stage:
-        return Icons.school;
-      case TypeParcours.qualification:
-        return Icons.military_tech;
-      case TypeParcours.activite:
-        return Icons.event;
-    }
   }
 
   IconData _iconeEvenement(CategorieEvenement categorie) {
