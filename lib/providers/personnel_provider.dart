@@ -69,7 +69,7 @@ class PersonnelProvider extends ChangeNotifier {
   }
 
   /// Charge tous les militaires du perimetre, sans les filtres de l'onglet
-  /// Effectifs, pour construire un etat a la demande.
+  /// Effectifs, pour construire un etat filtre.
   Future<List<Personnel>> listerPourEtat() =>
       _repo.lister(sectionId: perimetreSectionId, limite: 100000);
 

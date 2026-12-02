@@ -1,7 +1,7 @@
 import '../models/personnel.dart';
 import 'champs_personnel.dart';
 
-/// Operateurs disponibles pour construire un etat a la demande.
+/// Operateurs disponibles pour construire un etat filtre.
 enum OperateurCritere {
   estVide,
   nEstPasVide,

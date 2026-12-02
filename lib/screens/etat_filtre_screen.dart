@@ -16,7 +16,7 @@ import '../services/pdf_service.dart';
 import '../services/word_service.dart';
 import '../widgets/colonnes_etat_dialog.dart';
 
-/// Composition d'un etat a la demande a partir des informations du personnel.
+/// Composition d'un etat filtre a partir des informations du personnel.
 class EtatFiltreScreen extends StatefulWidget {
   const EtatFiltreScreen({super.key});
 
@@ -125,7 +125,7 @@ class _EtatFiltreScreenState extends State<EtatFiltreScreen> {
 
   String get _titre {
     final nom = _nom.text.trim();
-    return nom.isEmpty ? 'Etat a la demande' : nom;
+    return nom.isEmpty ? 'Etat Filtre' : nom;
   }
 
   String? get _dureeValeur {
@@ -338,7 +338,7 @@ class _EtatFiltreScreenState extends State<EtatFiltreScreen> {
     final resultats = _resultats;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Etat a la demande'),
+        title: const Text('Etat Filtre'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),

@@ -46,7 +46,7 @@ Future<bool> ouvrirCreationEtat(BuildContext context) async {
           ),
           ListTile(
             leading: const Icon(Icons.filter_alt),
-            title: const Text('État à la demande'),
+            title: const Text('État Filtre'),
             subtitle: const Text(
                 'Filtre selon les informations du personnel (MUGEFCI, habitat…)'),
             onTap: () => Navigator.pop(ctx, 'filtre'),
