@@ -2,8 +2,9 @@
 class PersonnePosition {
   final String nom;
   final String? debut;
+  final String? fin;
   final String? duree;
-  PersonnePosition({required this.nom, this.debut, this.duree});
+  PersonnePosition({required this.nom, this.debut, this.fin, this.duree});
 }
 
 /// Repartition d'une precision de position.

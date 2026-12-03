@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/autorisations.dart';
-import '../core/format.dart';
+import '../core/autorisations.dart';import '../core/format.dart';
 import '../core/positions.dart';
 import '../core/theme.dart';
 import '../models/dashboard_stats.dart';
+import '../models/rappel_delai.dart';
 import '../providers/auth_provider.dart';
 import '../providers/autorisation_provider.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/notifications_provider.dart';
 import '../providers/service_provider.dart';
 import '../providers/sync_provider.dart';
 import '../services/excel_service.dart';
@@ -17,7 +18,10 @@ import '../services/word_service.dart';
 // Armement desactive
 // import 'armement_screen.dart';
 import 'etats_screen.dart';
+import 'personnel_detail_screen.dart';
 import 'service_form_screen.dart';
+import 'service_poste_screen.dart';
+import '../widgets/notifications_panel.dart';
 
 /// Ouvre l'onglet Effectifs avec un filtre optionnel.
 typedef OuvrirEffectif = void Function({
@@ -43,6 +47,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// Detail des rubriques developpees au choix sur une carte "Par peloton".
   final Map<int, _DetailPeloton> _detailsPeloton = {};
 
+  /// Peloton selectionne dans la liste deroulante "Par peloton".
+  int? _pelotonSelectionne;
+
   @override
   void initState() {
     super.initState();
@@ -57,13 +64,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _detailsPeloton.clear();
     await context.read<DashboardProvider>().charger();
     await context.read<ServiceProvider>().chargerPositions();
+    await context.read<NotificationsProvider>().rafraichir();
     if (mounted) await context.read<SyncProvider>().rafraichir();
+  }
+
+  /// Ouvre l'enregistrement concerne par un rappel et le marque comme
+  /// exploite. Les etats restent persistants (cle stable du rappel).
+  Future<void> _ouvrirRappel(RappelDelai rappel) async {
+    await context.read<NotificationsProvider>().marquerExploite(rappel.id);
+    if (!mounted) return;
+    switch (rappel.cible) {
+      case CibleRappel.personnel:
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) =>
+                PersonnelDetailScreen(militaireId: rappel.cibleId),
+          ),
+        );
+        break;
+      case CibleRappel.service:
+        final service =
+            await context.read<ServiceProvider>().detail(rappel.cibleId);
+        if (!mounted) return;
+        if (service == null) {
+          _snack('Service introuvable.');
+        } else {
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ServicePosteScreen(service: service),
+            ),
+          );
+        }
+        break;
+    }
+    if (mounted) await context.read<NotificationsProvider>().rafraichir();
   }
 
   @override
   Widget build(BuildContext context) {
     final dash = context.watch<DashboardProvider>();
     final sync = context.watch<SyncProvider>();
+    final notifications = context.watch<NotificationsProvider>();
     final auth = context.watch<AuthProvider>();
     final autorisations = context.watch<AutorisationProvider>();
     final positionsService = context.watch<ServiceProvider>().positionsService;
@@ -172,7 +213,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
               deFaction: rubrique == 'Présent' ? deFaction : null,
             ),
           const _Titre('Par peloton'),
-          ...s.parSection.map(_cartePeloton),
+          if (s.parSection.isNotEmpty) ...[
+            Card(
+              margin: const EdgeInsets.symmetric(vertical: 4),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: DropdownButton<int>(
+                  isExpanded: true,
+                  value: _pelotonSelectionne ?? s.parSection.first.sectionId,
+                  items: s.parSection
+                      .map((st) => DropdownMenuItem<int>(
+                            value: st.sectionId,
+                            child: Text('${st.libelle} (${st.effectif})'),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    setState(() {
+                      _pelotonSelectionne = v;
+                      if (v != null) _chargerDetailPeloton(v);
+                    });
+                  },
+                ),
+              ),
+            ),
+            _cartePeloton(s.parSection.firstWhere(
+                (st) => st.sectionId == (_pelotonSelectionne ?? s.parSection.first.sectionId))),
+          ],
+          NotificationsPanel(
+            reminders: notifications.rappels,
+            exploites: notifications.exploites,
+            chargement: notifications.chargement,
+            onTap: _ouvrirRappel,
+            onToutExploiter: () =>
+                context.read<NotificationsProvider>().marquerToutExploite(),
+          ),
           if (auth.peut('armement.read')) ...[
           // Parc d'armement desactive
           ],
@@ -397,7 +471,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             dense: true,
             contentPadding: const EdgeInsets.only(left: 44, right: 16),
             title: Text(pers.nom),
-            subtitle: Text(resumePosition(pers.debut, pers.duree)),
+            subtitle: Text(
+              resumePosition(pers.debut, pers.duree, fin: pers.fin),
+            ),
           ),
       ],
     );
@@ -417,50 +493,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// Carte d'un peloton, developpee au choix pour reveler les memes
-  /// rubriques de repartition du personnel que le tableau global.
+  /// Carte d'un peloton, affichage compact avec option de développement.
+  /// Affiche le total et le disponible, et offre un bouton "Voir détails"
+  /// pour révéler les rubriques de répartition (développement compact).
   Widget _cartePeloton(SectionStats st) {
-    final detail = _detailsPeloton[st.sectionId];
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: 16),
-          childrenPadding: EdgeInsets.zero,
-          leading: CircleAvatar(child: Text('${st.effectif}')),
-          title: Text(st.libelle),
-          subtitle: Text('${st.disponible} disponible(s)'),
-          onExpansionChanged: (ouvert) {
-            if (ouvert) _chargerDetailPeloton(st.sectionId);
-          },
-          children: [
-            if (detail == null || detail.chargement)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (detail.stats != null) ...[
-              for (final rubrique in _rubriquesRepartition)
-                _blocRubrique(
-                  detail.stats!,
-                  rubrique,
-                  sectionId: st.sectionId,
-                  enService: rubrique == 'Présent' ? detail.enService : null,
-                  deFaction:
-                      rubrique == 'Présent' ? detail.deFaction : null,
+      child: InkWell(
+        onTap: () {
+          // Bascule le détail au clic
+          setState(() {
+            _detailsPeloton.putIfAbsent(st.sectionId, _DetailPeloton.new);
+          });
+        },
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              CircleAvatar(child: Text('${st.effectif}')),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(st.libelle,
+                        style: Theme.of(context).textTheme.titleSmall),
+                    Text('${st.disponible} disponible(s)',
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ],
                 ),
-            ],
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () =>
-                    widget.onOuvrirEffectif(sectionId: st.sectionId),
-                icon: const Icon(Icons.list_alt, size: 18),
-                label: const Text('Voir dans les effectifs'),
               ),
-            ),
-          ],
+              const Icon(Icons.chevron_right,
+                  size: 24, color: AppTheme.slate),
+            ],
+          ),
         ),
       ),
     );

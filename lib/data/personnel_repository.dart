@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../core/administration.dart';
 import '../core/positions.dart';
 import '../models/personnel.dart';
 import 'journal.dart';
@@ -89,7 +90,6 @@ LEFT JOIN statut st ON st.id = (
   }
 
   /// Officiers actifs, du grade le plus eleve au plus bas.
-  /// Sert aux nominations (commandant et chefs de peloton).
   Future<List<Personnel>> officiers({int? sectionId}) async {
     final where = <String>["p.actif = 1", "c.code = 'OFF'"];
     final args = <Object?>[];
@@ -103,6 +103,23 @@ LEFT JOIN statut st ON st.id = (
       args,
     );
     return rows.map(Personnel.fromMap).toList();
+  }
+
+  /// Militaires pouvant etre nommes dans l'administration : officiers et
+  /// chefs de peloton designes (y compris sous-officiers).
+  Future<List<Personnel>> administrables({int? sectionId}) async {
+    final where = <String>['p.actif = 1'];
+    final args = <Object?>[];
+    if (sectionId != null) {
+      where.add('ao.section_id = ?');
+      args.add(sectionId);
+    }
+    final rows = await db.rawQuery(
+      '$_select WHERE ${where.join(' AND ')} '
+      'ORDER BY g.ordre DESC, p.nom_prenoms ASC',
+      args,
+    );
+    return Administration.administrateurs(rows.map(Personnel.fromMap));
   }
 
   /// Attribue une fonction a un militaire, en conservant son peloton courant
@@ -252,6 +269,7 @@ LEFT JOIN statut st ON st.id = (
     required String? position,
     String? precision,
     String? debut,
+    String? fin,
     String? duree,
     int? utilisateurId,
     String? utilisateurNom,
@@ -265,6 +283,7 @@ LEFT JOIN statut st ON st.id = (
         'position': position,
         'position_precision': precision,
         'position_debut': debutEffectif.isEmpty ? null : debutEffectif,
+        'position_fin': (fin ?? '').trim().isEmpty ? null : fin!.trim(),
         'position_duree': (duree ?? '').trim().isEmpty ? null : duree!.trim(),
         'updated_at': now,
         'updated_by': utilisateurId,

@@ -8,9 +8,13 @@ import '../providers/autorisation_provider.dart';
 import 'admin_screen.dart';
 import 'armement_screen.dart';
 import 'autorisation_screen.dart';
+import 'confidentialite_screen.dart';
+import 'parametres_screen.dart';
 import 'sauvegarde_screen.dart';
+import 'security_screen.dart';
 
-/// Menu "Plus" : rapports, administration, synchronisation, profil.
+/// Menu "Plus" : rapports, administration, securite, confidentialite,
+/// parametres, retours aux effectifs, synchronisation, profil.
 class PlusScreen extends StatelessWidget {
   const PlusScreen({super.key});
 
@@ -82,13 +86,45 @@ class PlusScreen extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const SauvegardeScreen()),
                 ),
               ),
+              ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Sécurité'),
+                subtitle: const Text(
+                    'Biométrie et mémorisation des identifiants'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SecurityScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.visibility_off_outlined),
+                title: const Text('Confidentialité'),
+                subtitle: const Text(
+                    'Masquage des données sensibles de l\'affichage'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                      builder: (_) => const ConfidentialiteScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('Paramètres'),
+                subtitle: const Text(
+                    'Thème et personnalisation de l\'application'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                      builder: (_) => const ParametresScreen()),
+                ),
+              ),
             ],
           ),
         ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.logout, color: Colors.red),
-            title: const Text('Se deconnecter'),
+            title: const Text('Se déconnecter'),
             onTap: () => context.read<AuthProvider>().deconnexion(),
           ),
         ),

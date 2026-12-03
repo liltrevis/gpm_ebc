@@ -9,6 +9,7 @@ class Personnel {
   String? position;
   String? positionPrecision;
   String? positionDebut;
+  String? positionFin;
   String? positionDuree;
   String? dateNaissance;
   String? lieuNaissance;
@@ -82,6 +83,7 @@ class Personnel {
     this.position,
     this.positionPrecision,
     this.positionDebut,
+    this.positionFin,
     this.positionDuree,
     this.dateNaissance,
     this.lieuNaissance,
@@ -146,6 +148,7 @@ class Personnel {
       position: m['position'] as String?,
       positionPrecision: m['position_precision'] as String?,
       positionDebut: m['position_debut'] as String?,
+      positionFin: m['position_fin'] as String?,
       positionDuree: m['position_duree'] as String?,
       dateNaissance: m['date_naissance'] as String?,
       lieuNaissance: m['lieu_naissance'] as String?,
@@ -220,6 +223,7 @@ class Personnel {
       'position': position,
       'position_precision': positionPrecision,
       'position_debut': positionDebut,
+      'position_fin': positionFin,
       'position_duree': positionDuree,
       'date_naissance': dateNaissance,
       'lieu_naissance': lieuNaissance,

@@ -44,6 +44,7 @@ flutter:
     - assets/fonts/Roboto-Regular.ttf
     - assets/fonts/Roboto-Bold.ttf
     - assets/fonts/roboto_license.txt
+    - assets/edt/EDT_model.docx
 
 flutter_launcher_icons:
   android: true

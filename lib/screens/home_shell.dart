@@ -4,13 +4,14 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/autorisation_provider.dart';
 import '../providers/dashboard_provider.dart';
+import '../providers/notifications_provider.dart';
 import '../providers/personnel_provider.dart';
 import '../providers/service_provider.dart';
 import '../widgets/escadron_logo.dart';
 import 'dashboard_screen.dart';
 import 'etats_screen.dart';
-import 'plus_screen.dart';
 import 'personnel_list_screen.dart';
+import 'plus_screen.dart';
 import 'service_list_screen.dart';
 
 /// Coquille principale avec navigation par onglets.
@@ -23,7 +24,6 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
-  int _etatsKey = 0;
 
   @override
   void initState() {
@@ -40,6 +40,10 @@ class _HomeShellState extends State<HomeShell> {
             sectionId: perimetre,
             createurId: auth.user?.id,
           );
+      context.read<NotificationsProvider>().charger(
+            sectionId: perimetre,
+            createurId: auth.user?.id,
+          );
     });
   }
 
@@ -47,7 +51,7 @@ class _HomeShellState extends State<HomeShell> {
     'Tableau de bord',
     'Effectifs',
     'Services',
-    'Etats',
+    'Activités et Programmes',
     'Plus',
   ];
 
@@ -73,7 +77,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
       const PersonnelListScreen(),
       const ServiceListScreen(),
-      EtatsScreen(key: ValueKey('etats$_etatsKey')),
+      const EtatsScreen(),
       const PlusScreen(),
     ];
     return Scaffold(
@@ -90,13 +94,11 @@ class _HomeShellState extends State<HomeShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) {
-          setState(() {
-            _index = i;
-            if (i == 3) _etatsKey++;
-          });
+          setState(() => _index = i);
           if (i == 0) {
             context.read<DashboardProvider>().charger();
             context.read<ServiceProvider>().chargerPositions();
+            context.read<NotificationsProvider>().rafraichir();
           }
           if (i == 1) {
             context.read<PersonnelProvider>().charger();
@@ -119,7 +121,7 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(
               icon: Icon(Icons.description_outlined),
               selectedIcon: Icon(Icons.description),
-              label: 'Etats'),
+              label: 'Activités'),
           NavigationDestination(
               icon: Icon(Icons.more_horiz),
               selectedIcon: Icon(Icons.more_horiz),

@@ -33,6 +33,8 @@ class DossierParcours {
   int? id;
   int militaireId;
   String? date;
+  /// Fin explicite de la periode (mission, stage, activite...).
+  String? dateFin;
   TypeParcours type;
   String libelle;
   String? certificat;
@@ -44,6 +46,7 @@ class DossierParcours {
     this.id,
     required this.militaireId,
     this.date,
+    this.dateFin,
     this.type = TypeParcours.mission,
     required this.libelle,
     this.certificat,
@@ -56,6 +59,7 @@ class DossierParcours {
         id: m['id'] as int?,
         militaireId: (m['militaire_id'] as int?) ?? 0,
         date: m['date'] as String?,
+        dateFin: m['date_fin'] as String?,
         type: typeParcoursDepuis(m['type'] as String?),
         libelle: (m['libelle'] ?? '') as String,
         certificat: m['certificat'] as String?,
@@ -68,6 +72,7 @@ class DossierParcours {
         if (avecId && id != null) 'id': id,
         'militaire_id': militaireId,
         'date': date,
+        'date_fin': dateFin,
         'type': codeTypeParcours(type),
         'libelle': libelle,
         'certificat': certificat,

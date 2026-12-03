@@ -15,7 +15,7 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
-  static const int _version = 27;
+  static const int _version = 32;
   static const String _dbName = 'gpm_ebc.db';
 
   /// Version courante du schema (utilisee pour valider une sauvegarde).
@@ -324,6 +324,45 @@ LEFT JOIN statut st ON st.id = s.statut_id
         if (oldVersion < 27) {
           await db.execute(_sqlDossierDotation);
         }
+        // v28 : preferences de l'application (personnalisation utilisateur :
+        // theme, confidentialite, ...).
+        if (oldVersion < 28) {
+          await db.execute(_sqlPreference);
+        }
+        // v29 : comptes des chefs des 3e et 4e pelotons (sous-officiers
+        // designes), pour qu'ils figurent dans l'administration.
+        if (oldVersion < 29) {
+          await _ajouterComptesChefs(db);
+        }
+        // v30 : le commandant reste l'officier le plus gradé ; la
+        // normalisation inclut aussi les chefs designes non-officiers.
+        if (oldVersion < 30) {
+          await _normaliserAdministration(db);
+        }
+        // v31 : rattache les comptes des chefs designes a leur peloton
+        // d'affectation corrige (3e / 4e peloton).
+        if (oldVersion < 31) {
+          await _normaliserAdministration(db);
+        }
+        // v32 : periode explicite (debut + fin) des positions et du parcours,
+        // utilisee pour calculer les rappels en avance.
+        if (oldVersion < 32) {
+          final colsPersonnel =
+              await db.rawQuery('PRAGMA table_info(personnel)');
+          final nomsPersonnel =
+              colsPersonnel.map((c) => c['name']).toSet();
+          if (!nomsPersonnel.contains('position_fin')) {
+            await db.execute(
+                'ALTER TABLE personnel ADD COLUMN position_fin TEXT');
+          }
+          final colsParcours =
+              await db.rawQuery('PRAGMA table_info(dossier_parcours)');
+          final nomsParcours = colsParcours.map((c) => c['name']).toSet();
+          if (!nomsParcours.contains('date_fin')) {
+            await db.execute(
+                'ALTER TABLE dossier_parcours ADD COLUMN date_fin TEXT');
+          }
+        }
         // v15 : nom libre d'un service (type "Autre service").
         if (oldVersion < 15) {
           final cols = await db.rawQuery('PRAGMA table_info(service)');
@@ -383,7 +422,7 @@ LEFT JOIN statut st ON st.id = s.statut_id
   static const String _sqlDossierParcours =
       'CREATE TABLE IF NOT EXISTS dossier_parcours('
       'id INTEGER PRIMARY KEY AUTOINCREMENT, militaire_id INTEGER NOT NULL, '
-      'date TEXT, type TEXT NOT NULL DEFAULT \'MISSION\', '
+      'date TEXT, date_fin TEXT, type TEXT NOT NULL DEFAULT \'MISSION\', '
       'libelle TEXT NOT NULL, certificat TEXT, lieu TEXT, duree TEXT, '
       'observation TEXT, created_at TEXT, created_by INTEGER)';
 
@@ -412,6 +451,11 @@ LEFT JOIN statut st ON st.id = s.statut_id
       'militaire_id INTEGER NOT NULL UNIQUE, '
       'arme_individuelle TEXT, tenues TEXT, '
       'created_at TEXT, created_by INTEGER)';
+
+  static const String _sqlPreference =
+      'CREATE TABLE IF NOT EXISTS app_preference('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, cle TEXT NOT NULL UNIQUE, '
+      'valeur TEXT, maj_le TEXT)';
 
   static const List<String> _indexDossiers = [
     'CREATE INDEX IF NOT EXISTS idx_dossier_parcours '
@@ -579,6 +623,33 @@ LEFT JOIN statut st ON st.id = s.statut_id
   }
 
   // ---------------------------------------------------------------------------
+  // Preferences de l'application (personnalisation utilisateur).
+  // ---------------------------------------------------------------------------
+
+  /// Toutes les preferences enregistrees (cle -> valeur).
+  Future<Map<String, String>> listerPreferences() async {
+    final db = await database;
+    final rows = await db.query('app_preference');
+    return {
+      for (final r in rows) (r['cle'] as String): (r['valeur'] as String?) ?? '',
+    };
+  }
+
+  /// Enregistre (ou remplace) la preference cle [cle] avec la valeur [valeur].
+  Future<void> sauvegarderPreference(String cle, String valeur) async {
+    final db = await database;
+    await db.insert(
+      'app_preference',
+      {
+        'cle': cle,
+        'valeur': valeur,
+        'maj_le': DateTime.now().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Schema
   // ---------------------------------------------------------------------------
   Future<void> _createSchema(Database db) async {
@@ -598,7 +669,7 @@ LEFT JOIN statut st ON st.id = s.statut_id
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         grade_id INTEGER, nom_prenoms TEXT NOT NULL, matricule TEXT, mecano TEXT,
         escadron_id INTEGER, position TEXT, position_precision TEXT,
-        position_debut TEXT, position_duree TEXT,
+        position_debut TEXT, position_fin TEXT, position_duree TEXT,
         date_naissance TEXT, lieu_naissance TEXT,
         nom_pere TEXT, nom_mere TEXT, categorie_id INTEGER, genre TEXT,
         situation_matrimoniale_id INTEGER, date_debut_service TEXT, date_nomination TEXT,
@@ -633,6 +704,7 @@ LEFT JOIN statut st ON st.id = s.statut_id
       _sqlDossierMedical,
       _sqlDossierNotation,
       _sqlDossierDotation,
+      _sqlPreference,
       // Tables armement desactivees
       // 'CREATE TABLE type_arme(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, libelle TEXT, calibre TEXT)',
       // 'CREATE TABLE arme(id INTEGER PRIMARY KEY AUTOINCREMENT, numero_serie TEXT UNIQUE, type_arme_id INTEGER, marque TEXT, etat TEXT, localisation TEXT, created_at TEXT, updated_at TEXT)',
@@ -718,6 +790,37 @@ LEFT JOIN statut st ON st.id = s.statut_id
     );
   }
 
+  /// Ajoute les comptes manquants des chefs de peloton (y compris les
+  /// sous-officiers designes des 3e et 4e pelotons), puis synchronise
+  /// l'administration. Utilise pour les bases existantes (migration v29).
+  Future<void> _ajouterComptesChefs(Database db) async {
+    final now = DateTime.now().toIso8601String();
+    final sectionIdParCode = <String, int>{
+      for (final row in await db.query('section', columns: ['id', 'code']))
+        (row['code'] as String): row['id'] as int,
+    };
+    for (final u in kUsers) {
+      final existe = await db.query(
+        'utilisateur',
+        columns: ['id'],
+        where: 'username = ?',
+        whereArgs: [u[0]],
+        limit: 1,
+      );
+      if (existe.isNotEmpty) continue;
+      await db.insert('utilisateur', {
+        'username': u[0],
+        'nom_complet': u[1],
+        'mot_de_passe_hash': hasherMotDePasse(u[2]),
+        'role_code': u[3],
+        'section_id': u.length > 4 ? sectionIdParCode[u[4]] : null,
+        'actif': 1,
+        'created_at': now,
+      });
+    }
+    await _normaliserAdministration(db);
+  }
+
   /// Normalise l'administration apres une mise a jour ou un seed.
   /// - commandant : officier au grade le plus eleve, Peloton Cmd (EM),
   ///   fonction "Commandant d'unite" ;
@@ -733,8 +836,14 @@ JOIN grade g ON g.id = p.grade_id
 LEFT JOIN categorie c ON c.id = p.categorie_id
 LEFT JOIN affectation_organique ao ON ao.militaire_id = p.id AND ao.actif = 1
 LEFT JOIN section sec ON sec.id = ao.section_id
-WHERE p.actif = 1 AND (c.code = 'OFF' OR g.ordre < 100)
-ORDER BY g.ordre DESC, p.id ASC
+WHERE p.actif = 1
+  AND (
+    c.code = 'OFF'
+    OR g.ordre < 100
+    OR UPPER(p.nom_prenoms) LIKE '%N''GUESSAN YAO CHARLES%'
+    OR UPPER(p.nom_prenoms) LIKE '%GUIMADJA OGOUBRI%'
+  )
+ORDER BY CASE WHEN c.code = 'OFF' THEN 0 ELSE 1 END, g.ordre DESC, p.id ASC
 ''');
     if (officiers.isEmpty) return;
 
@@ -755,16 +864,35 @@ ORDER BY g.ordre DESC, p.id ASC
     final commandantId = commandant['id'] as int;
     final titulaires = <int>{commandantId};
 
+    // Pelotons de rattachement des chefs designes non-officiers. Ce mapping
+    // evite qu'ils heritent du Peloton Cmd apres une ancienne nomination.
+    const sectionsChefsDesignes = <String, String>{
+      "N'GUESSAN YAO CHARLES": 'S3',
+      'GUIMADJA OGOUBRI': '4E_PELOTON',
+    };
+    final sectionCorrigee = <int, int?>{};
+
     for (final o in officiers) {
       final id = o['id'] as int;
       final estCommandant = id == commandantId;
-      final sectionCode = o['section_code'] as String?;
+      final nom = ((o['nom_prenoms'] as String?) ?? '').toUpperCase();
+      var sectionCode = o['section_code'] as String?;
+      for (final entry in sectionsChefsDesignes.entries) {
+        if (nom.contains(entry.key)) {
+          sectionCode = entry.value;
+          break;
+        }
+      }
       final estChef = !estCommandant && sectionCode != null && sectionCode != 'EM';
       if (estChef) titulaires.add(id);
+      final sectionId = estCommandant
+          ? emId
+          : (sectionCode == null ? o['section_id'] as int? : sectionIds[sectionCode]);
+      sectionCorrigee[id] = sectionId;
       await _assignerAffectation(
         db,
         id,
-        estCommandant ? emId : o['section_id'] as int?,
+        sectionId,
         estCommandant
             ? commandantFonctionId
             : (estChef ? chefFonctionId : militaireFonctionId),
@@ -873,7 +1001,9 @@ WHERE ao.actif = 1 AND f.code IN ('CMD_UNITE', 'CMD_SECTION')
               : RoleCode.chefPeloton,
           'nom_complet': libelle,
           'militaire_id': oid,
-          'section_id': estCommandantUser ? emId : officier['section_id'] as int?,
+          'section_id': estCommandantUser
+              ? emId
+              : (sectionCorrigee[oid] ?? officier['section_id'] as int?),
           'actif': 1,
         },
         where: 'id = ?',

@@ -24,13 +24,20 @@ bool peutModifierPosition(AuthProvider auth, AutorisationProvider autorisations)
 const String _sentinelAjouter = '__AJOUTER__';
 
 /// Valeur renvoyee par le selecteur : position (rubrique) + precision +
-/// date/heure de debut (ISO, facultative) + duree libre (facultative).
+/// periode (debut et fin explicites) et/ou duree libre (facultatives).
 class ChoixPosition {
   final String position;
   final String? precision;
   final String? debut;
+  final String? fin;
   final String? duree;
-  const ChoixPosition(this.position, this.precision, {this.debut, this.duree});
+  const ChoixPosition(
+    this.position,
+    this.precision, {
+    this.debut,
+    this.fin,
+    this.duree,
+  });
 }
 
 /// Ouvre le selecteur de position et applique le changement immediatement.
@@ -65,6 +72,7 @@ Future<bool> ouvrirSelecteurPosition(
       actuelle: personnel.position,
       precisionActuelle: personnel.positionPrecision,
       debutActuel: personnel.positionDebut,
+      finActuelle: personnel.positionFin,
       dureeActuelle: personnel.positionDuree,
     ),
   );
@@ -73,12 +81,14 @@ Future<bool> ouvrirSelecteurPosition(
   final nouvelle = choix.position.trim();
   final precision = choix.precision?.trim();
   final debut = choix.debut?.trim();
+  final fin = choix.fin?.trim();
   final duree = choix.duree?.trim();
   final libelle =
       nouvelle.isEmpty ? 'Aucune' : libellePosition(nouvelle, precision);
   final inchange = nouvelle == (personnel.position ?? '').trim() &&
       (precision ?? '') == (personnel.positionPrecision ?? '').trim() &&
       (debut ?? '') == (personnel.positionDebut ?? '').trim() &&
+      (fin ?? '') == (personnel.positionFin ?? '').trim() &&
       (duree ?? '') == (personnel.positionDuree ?? '').trim();
   if (inchange) return false;
 
@@ -109,6 +119,7 @@ Future<bool> ouvrirSelecteurPosition(
     position: nouvelle.isEmpty ? null : nouvelle,
     precision: precision,
     debut: debut,
+    fin: fin,
     duree: duree,
     acteur: auth.user,
   );
@@ -124,11 +135,13 @@ class _PositionPicker extends StatefulWidget {
   final String? actuelle;
   final String? precisionActuelle;
   final String? debutActuel;
+  final String? finActuelle;
   final String? dureeActuelle;
   const _PositionPicker({
     required this.actuelle,
     this.precisionActuelle,
     this.debutActuel,
+    this.finActuelle,
     this.dureeActuelle,
   });
 
@@ -140,6 +153,7 @@ class _PositionPickerState extends State<_PositionPicker> {
   String? _choix;
   String? _precision;
   DateTime? _debut;
+  DateTime? _fin;
   late final TextEditingController _duree;
   List<String> _optionsList = [];
   int _reset = 0;
@@ -152,6 +166,7 @@ class _PositionPickerState extends State<_PositionPicker> {
     final p = widget.precisionActuelle?.trim();
     if (p != null && p.isNotEmpty) _precision = p;
     _debut = DateTime.tryParse(widget.debutActuel?.trim() ?? '');
+    _fin = DateTime.tryParse(widget.finActuelle?.trim() ?? '');
     _duree = TextEditingController(text: widget.dureeActuelle?.trim() ?? '');
     _chargerOptions();
   }
@@ -179,6 +194,20 @@ class _PositionPickerState extends State<_PositionPicker> {
     setState(() {
       _debut = DateTime(date.year, date.month, date.day, heure.hour,
           heure.minute);
+    });
+  }
+
+  Future<void> _choisirFin() async {
+    final base = _fin ?? _debut ?? DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: base,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return;
+    setState(() {
+      _fin = DateTime(date.year, date.month, date.day);
     });
   }
 
@@ -341,6 +370,27 @@ class _PositionPickerState extends State<_PositionPicker> {
                 ),
             ],
           ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Fin : ${texteDebut(_fin?.toIso8601String())}',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _choisirFin,
+                icon: const Icon(Icons.event_available, size: 18),
+                label: const Text('Choisir'),
+              ),
+              if (_fin != null)
+                IconButton(
+                  icon: const Icon(Icons.clear, size: 18),
+                  tooltip: 'Indéterminé',
+                  onPressed: () => setState(() => _fin = null),
+                ),
+            ],
+          ),
           TextField(
             controller: _duree,
             decoration: const InputDecoration(
@@ -365,6 +415,7 @@ class _PositionPickerState extends State<_PositionPicker> {
                           _choix!,
                           base.isEmpty ? null : _precision,
                           debut: _debut?.toIso8601String(),
+                          fin: _fin?.toIso8601String(),
                           duree: _duree.text.trim().isEmpty
                               ? null
                               : _duree.text.trim(),
@@ -395,7 +446,11 @@ class PositionChip extends StatelessWidget {
     final texte =
         nonVide ? libellePosition(personnel.position, personnel.positionPrecision) : 'Aucune';
     return Tooltip(
-      message: resumePosition(personnel.positionDebut, personnel.positionDuree),
+      message: resumePosition(
+        personnel.positionDebut,
+        personnel.positionDuree,
+        fin: personnel.positionFin,
+      ),
       child: InkWell(
       onTap: modifiable
           ? () async {
@@ -544,7 +599,10 @@ class PositionLigne extends StatelessWidget {
               padding: const EdgeInsets.only(left: 130, top: 2),
               child: Text(
                 resumePosition(
-                    personnel.positionDebut, personnel.positionDuree),
+                  personnel.positionDebut,
+                  personnel.positionDuree,
+                  fin: personnel.positionFin,
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),

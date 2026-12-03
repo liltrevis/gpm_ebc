@@ -37,6 +37,7 @@ class IdentifiantsService {
   static const _cleIdentifiant = 'gpm.identifiant';
   static const _cleMotDePasse = 'gpm.mot_de_passe';
   static const _cleBiometrie = 'gpm.biometrie';
+  static const _cleMemoire = 'gpm.memoire';
   static const _nomFichierWindows = 'gpm_identifiants.json';
 
   static const FlutterSecureStorage _stockage = FlutterSecureStorage();
@@ -69,7 +70,8 @@ class IdentifiantsService {
     }
   }
 
-  /// Retourne les identifiants memorises, ou null si aucun.
+  /// Retourne les identifiants memorises, ou null si aucun (ou si la
+  /// memorisation a ete desactivee par l'utilisateur).
   Future<IdentifiantsMemorises?> charger() async {
     if (Platform.isWindows) {
       final donnees = await _lireWindows();
@@ -82,6 +84,8 @@ class IdentifiantsService {
           motDePasse.isEmpty) {
         return null;
       }
+      final memoire = donnees['memoire'] == null ? true : donnees['memoire'] == true;
+      if (!memoire) return null;
       return IdentifiantsMemorises(
         identifiant: identifiant,
         motDePasse: motDePasse,
@@ -97,6 +101,8 @@ class IdentifiantsService {
           motDePasse.isEmpty) {
         return null;
       }
+      final memoire = await memoireActive();
+      if (!memoire) return null;
       final biometrie = await _stockage.read(key: _cleBiometrie);
       return IdentifiantsMemorises(
         identifiant: identifiant,
@@ -107,6 +113,58 @@ class IdentifiantsService {
       debugPrint('IdentifiantsService.charger : $e');
       return null;
     }
+  }
+
+  /// Vrai si l'utilisateur a autorise la mémorisation de ses identifiants
+  /// (« Se souvenir de moi »).
+  ///
+  /// Les installations anterieures (sans cle de mémorisation) sont considerees
+  /// comme mémorisantes.
+  Future<bool> memoireActive() async {
+    if (Platform.isWindows) {
+      final donnees = await _lireWindows();
+      if (donnees == null) return false;
+      return donnees['memoire'] == null ? true : donnees['memoire'] == true;
+    }
+    try {
+      final valeur = await _stockage.read(key: _cleMemoire);
+      if (valeur == null) return true;
+      return valeur != '0';
+    } catch (e) {
+      debugPrint('IdentifiantsService.memoireActive : $e');
+      return false;
+    }
+  }
+
+  /// Active ou desactive la mémorisation des identifiants.
+  Future<void> definirMemoire(bool actif) async {
+    if (Platform.isWindows) {
+      final donnees = await _lireWindows() ?? <String, dynamic>{};
+      await _ecrireWindows({...donnees, 'memoire': actif});
+      return;
+    }
+    try {
+      await _stockage.write(
+          key: _cleMemoire, value: actif ? '1' : '0');
+    } catch (e) {
+      debugPrint('IdentifiantsService.definirMemoire : $e');
+    }
+  }
+
+  /// Memorise les identifiants et active la mémorisation.
+  Future<void> activerMemoire(
+    String identifiant,
+    String motDePasse, {
+    bool biometrie = false,
+  }) async {
+    await memoriser(identifiant, motDePasse, biometrie: biometrie);
+    await definirMemoire(true);
+  }
+
+  /// Desactive la mémorisation et efface les identifiants memorises.
+  Future<void> desactiverMemoire() async {
+    await oublier();
+    await definirMemoire(false);
   }
 
   /// Enregistre (ou met a jour) les identifiants memorises.

@@ -46,13 +46,25 @@ void main() {
     expect(resumePosition(null, null), 'Début indéterminé  •  Durée indéterminé');
   });
 
-  test('Personnel lit position_debut et position_duree', () {
+  test('resumePosition affiche la fin de periode quand elle existe', () {
+    final texte = resumePosition(
+      '2026-10-12T06:00:00.000',
+      '48h',
+      fin: '2026-10-14T00:00:00.000',
+    );
+    expect(texte, contains('Fin 14/10/2026'));
+    expect(texte, contains('Durée 48h'));
+  });
+
+  test('Personnel lit position_debut, position_fin et position_duree', () {
     final p = Personnel.fromMap({
       'nom_prenoms': 'TEST',
       'position_debut': '2026-10-12T06:00:00.000',
+      'position_fin': '2026-10-14T00:00:00.000',
       'position_duree': '48h',
     });
     expect(p.positionDebut, '2026-10-12T06:00:00.000');
+    expect(p.positionFin, '2026-10-14T00:00:00.000');
     expect(p.positionDuree, '48h');
   });
 

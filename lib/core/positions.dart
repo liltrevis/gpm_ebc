@@ -51,9 +51,15 @@ String texteDuree(String? duree) {
   return v.isEmpty ? 'indéterminé' : v;
 }
 
-/// Resume "Debut <...>  |  Duree <...>" pour l'affichage compact.
-String resumePosition(String? debut, String? duree) =>
-    'Début ${texteDebut(debut)}  •  Durée ${texteDuree(duree)}';
+/// Resume "Debut <...>  |  Fin <...>  |  Duree <...>" pour l'affichage compact.
+String resumePosition(String? debut, String? duree, {String? fin}) {
+  final texte = StringBuffer('Début ${texteDebut(debut)}');
+  if ((fin ?? '').trim().isNotEmpty) {
+    texte.write('  •  Fin ${texteDebut(fin)}');
+  }
+  texte.write('  •  Durée ${texteDuree(duree)}');
+  return texte.toString();
+}
 
 /// Correspondance entre une position (champ texte libre du militaire) et le
 /// code de statut utilise par le tableau de bord (table `situation`).

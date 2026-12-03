@@ -8,6 +8,7 @@ void main() {
         'id': 7,
         'militaire_id': 42,
         'date': '2026-03-12',
+        'date_fin': '2026-06-12',
         'type': 'STAGE',
         'libelle': 'Stage de chef de section',
         'certificat': 'Certificat de fin de stage',
@@ -23,6 +24,7 @@ void main() {
       expect(e.certificat, 'Certificat de fin de stage');
       expect(e.lieu, 'Bouaké');
       expect(e.duree, '3 mois');
+      expect(e.dateFin, '2026-06-12');
       expect(e.toMap(avecId: true), map);
     });
 

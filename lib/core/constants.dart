@@ -101,3 +101,32 @@ String? categorieDepuisGrade(String? gradeCode) {
   final ordre = kGradeOrdre[(gradeCode ?? '').trim().toUpperCase()];
   return ordre == null ? null : categorieDepuisOrdre(ordre);
 }
+
+/// Champs de donnees personnelles dits « sensibles » : ils peuvent etre
+/// masques a l'ecran (personnalisation « confidentialite » de l'utilisateur)
+/// via la rubrique Parametres / Confidentialite de l'application.
+class DonneesSensibles {
+  DonneesSensibles._();
+
+  /// Cle de la donnee (colonne / cle de lecture du modele).
+  static const List<String> champs = <String>[
+    'numeroCim',
+    'cni',
+    'nni',
+    'passeport',
+    'mugfci',
+    'fpm',
+    'cmu',
+  ];
+
+  /// Libelle lisible des donnees sensibles, dans l'ordre du detail.
+  static const List<String> libelles = <String>[
+    'N° CIM',
+    'CNI',
+    'NNI',
+    'Passeport',
+    'MUGFCI',
+    'FPM',
+    'CMU',
+  ];
+}

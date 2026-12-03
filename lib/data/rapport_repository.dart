@@ -93,7 +93,8 @@ GROUP BY st.code, st.disponible
     final detail = await db.rawQuery('''
 SELECT p.nom_prenoms AS nom, p.position AS position,
        p.position_precision AS precision, p.position_debut AS debut,
-       p.position_duree AS duree, g.code AS grade_code
+       p.position_fin AS fin, p.position_duree AS duree,
+       g.code AS grade_code
 FROM personnel p
 LEFT JOIN grade g ON g.id = p.grade_id
 WHERE p.actif = 1$filtre
@@ -112,6 +113,7 @@ WHERE p.actif = 1$filtre
           .add(PersonnePosition(
         nom: nom,
         debut: r['debut'] as String?,
+        fin: r['fin'] as String?,
         duree: r['duree'] as String?,
       ));
     }

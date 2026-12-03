@@ -129,6 +129,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
       lignes: [
         _ligneRubrique('Type', kTypesParcours[e.type] ?? ''),
         _ligneRubrique('Date', formatDateFr(e.date)),
+        _ligneRubrique('Fin de période', formatDateFr(e.dateFin)),
         _ligneRubrique('Certificat', e.certificat),
         _ligneRubrique('Lieu', e.lieu),
         _ligneRubrique('Durée', e.duree),
@@ -619,6 +620,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
   // ---------------------------------------------------------------------------
   Future<void> _formParcours([DossierParcours? entree]) async {
     final date = TextEditingController(text: entree?.date ?? '');
+    final dateFin = TextEditingController(text: entree?.dateFin ?? '');
     final libelle = TextEditingController(text: entree?.libelle ?? '');
     final certificat = TextEditingController(text: entree?.certificat ?? '');
     final lieu = TextEditingController(text: entree?.lieu ?? '');
@@ -652,7 +654,8 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                     ],
                     onChanged: (v) => setD(() => type = v ?? type),
                   ),
-                  _champDate(date, 'Date'),
+                  _champDate(date, 'Date de début'),
+                  _champDate(dateFin, 'Date de fin (période)'),
                   TextField(
                     controller: libelle,
                     decoration: const InputDecoration(
@@ -703,6 +706,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
                     id: entree?.id,
                     militaireId: _militaireId,
                     date: _texteOuNull(date.text),
+                    dateFin: _texteOuNull(dateFin.text),
                     type: type,
                     libelle: libelle.text.trim(),
                     certificat: _texteOuNull(certificat.text),
@@ -722,6 +726,7 @@ class _DossierSuiviSectionsState extends State<DossierSuiviSections> {
       ),
     );
     date.dispose();
+    dateFin.dispose();
     libelle.dispose();
     certificat.dispose();
     lieu.dispose();

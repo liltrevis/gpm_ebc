@@ -27,6 +27,7 @@ class _AdminScreenState extends State<AdminScreen> {
   List<AppUser> _users = [];
   List<Personnel> _officiers = [];
   bool _loading = true;
+  int _commandantsActifs = 0;
 
   @override
   void initState() {
@@ -39,14 +40,31 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Future<void> _charger() async {
     final users = await _utilisateurs.lister();
-    final officiers = await _personnel.officiers();
+    final officiers = await _personnel.administrables();
     if (mounted) {
       setState(() {
         _users = users;
         _officiers = officiers;
         _loading = false;
+        _commandantsActifs =
+            users.where((u) => u.actif && u.estCommandantEscadron).length;
       });
     }
+  }
+
+  /// Comptes administratifs legitimes : commandant d'escadron et chefs de
+  /// peloton rattaches a un officier valide. Les intrus (comptes desactives
+  /// ou sans rattachement valide a un officier) sont exclus de la liste.
+  List<AppUser> _administrateurs({AppUser? ignorer}) {
+    final ignoreId = ignorer?.id;
+    return _users.where((u) {
+      if (u.actif == false) return false;
+      if (ignoreId != null && u.id == ignoreId) return true;
+      if (u.estCommandantEscadron) return true;
+      if (u.militaireId == null) return false;
+      final officier = _officierParId(u.militaireId);
+      return officier != null && Administration.estAdministrateur(officier);
+    }).toList();
   }
 
   int? _idParCode(List<RefItem> items, String code) {
@@ -78,7 +96,7 @@ class _AdminScreenState extends State<AdminScreen> {
       for (final u in _users)
         if (u.actif && u.id != ignore?.id && u.militaireId != null) u.militaireId!,
     };
-    return Administration.officiers(
+    return Administration.administrateurs(
       _officiers.where((o) => o.id == ignore?.militaireId || !utilises.contains(o.id)),
     );
   }
@@ -92,7 +110,8 @@ class _AdminScreenState extends State<AdminScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final referentiel = context.watch<ReferentielProvider>();
-    if (!(auth.user?.estCommandantEscadron ?? false)) {
+    if (!(auth.user?.estCommandantEscadron ?? false) ||
+        !auth.peut(Perm.adminManage)) {
       return Scaffold(
         appBar: AppBar(title: const Text('Administration')),
         body: const Center(
@@ -107,8 +126,18 @@ class _AdminScreenState extends State<AdminScreen> {
       );
     }
 
-    final commandantsActifs =
-        _users.where((u) => u.actif && u.estCommandantEscadron).length;
+    // Liste des administrateurs legitimes : commandant d'escadron et chefs de
+    // peloton rattaches a un officier valide. Les intrus (comptes desactives,
+    // raccroches a aucun officier reel) sont exclus de la liste.
+    final administrateurs = _administrateurs();
+    final commandants = administrateurs
+        .where((u) => u.estCommandantEscadron)
+        .toList();
+    final emId = _idParCode(referentiel.sections, 'EM');
+    final chefs = administrateurs
+        .where((u) => !u.estCommandantEscadron)
+        .where((u) => u.sectionId != null && u.sectionId != emId)
+        .toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Administration - Nominations')),
@@ -130,38 +159,67 @@ class _AdminScreenState extends State<AdminScreen> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
-                ..._users.map((u) {
-                  final section =
-                      _libelleParId(referentiel.sections, u.sectionId) ?? '';
-                  final fonction = _fonctionDuCompte(u, referentiel);
-                  final estDernierCommandant =
-                      u.estCommandantEscadron && commandantsActifs <= 1;
-                  return Card(
-                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    child: ListTile(
-                      title: Text(u.nomComplet),
-                      subtitle: Text([
-                        u.username,
-                        u.roleLibelle,
-                        section,
-                        fonction,
-                        if (!u.actif) 'COMPTE DESACTIVE',
-                      ].where((e) => e.isNotEmpty).join(' - ')),
-                      onTap: () => _modifier(u),
-                      trailing: Switch(
-                        value: u.actif,
-                        onChanged: estDernierCommandant
-                            ? null
-                            : (v) async {
-                                await _utilisateurs.basculerActif(u.id!, v);
-                                await _charger();
-                              },
-                      ),
+                const SizedBox(height: 8),
+                Text(
+                  'Commandant d\'escadron',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                ...commandants.map((u) => _carteAdministrateur(u, referentiel)),
+                if (commandants.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Text(
+                      'Aucun commandant actif.',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  );
-                }),
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  'Chefs de peloton',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                ...chefs.map((u) => _carteAdministrateur(u, referentiel)),
+                if (chefs.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Text(
+                      'Aucun chef de peloton actif.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
               ],
             ),
+    );
+  }
+
+  /// Carte d'un compte administratif (commandant ou chef de peloton).
+  Widget _carteAdministrateur(AppUser u, ReferentielProvider ref) {
+    final section = _libelleParId(ref.sections, u.sectionId) ?? '';
+    final fonction = _fonctionDuCompte(u, ref);
+    final estDernierCommandant =
+        u.estCommandantEscadron && _commandantsActifs <= 1;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: ListTile(
+        title: Text(u.nomComplet),
+        subtitle: Text([
+          u.username,
+          u.roleLibelle,
+          section,
+          fonction,
+          if (!u.actif) 'COMPTE DESACTIVE',
+        ].where((e) => e.isNotEmpty).join(' - ')),
+        onTap: () => _modifier(u),
+        trailing: Switch(
+          value: u.actif,
+          onChanged: estDernierCommandant
+              ? null
+              : (v) async {
+                  await _utilisateurs.basculerActif(u.id!, v);
+                  await _charger();
+                },
+        ),
+      ),
     );
   }
 
@@ -292,14 +350,14 @@ class _AdminScreenState extends State<AdminScreen> {
                       const SizedBox(height: 8),
                       if (itemsOfficier.isEmpty)
                         const Text(
-                          'Aucun officier disponible pour cette nomination.',
+                          'Aucun administrateur disponible pour cette nomination.',
                           style: TextStyle(color: Colors.orange),
                         )
                       else
                         DropdownButtonFormField<int>(
                           value: officierId,
                           decoration: const InputDecoration(
-                            labelText: 'Officier a nommer',
+                            labelText: 'Militaire a nommer',
                           ),
                           items: itemsOfficier,
                           onChanged: (v) => setD(() => officierId = v),
@@ -549,7 +607,7 @@ class _AdminScreenState extends State<AdminScreen> {
                         DropdownButtonFormField<int>(
                           value: officierId,
                           decoration: const InputDecoration(
-                            labelText: 'Officier a nommer',
+                            labelText: 'Militaire a nommer',
                           ),
                           items: itemsOfficier,
                           onChanged: (v) => setD(() => officierId = v),

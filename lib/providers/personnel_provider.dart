@@ -227,6 +227,7 @@ class PersonnelProvider extends ChangeNotifier {
     required String? position,
     String? precision,
     String? debut,
+    String? fin,
     String? duree,
     AppUser? acteur,
   }) async {
@@ -235,6 +236,7 @@ class PersonnelProvider extends ChangeNotifier {
       position: position,
       precision: precision,
       debut: debut,
+      fin: fin,
       duree: duree,
       utilisateurId: acteur?.id,
       utilisateurNom: acteur?.nomComplet,

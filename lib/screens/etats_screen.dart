@@ -12,8 +12,8 @@ import '../services/pdf_service.dart';
 import '../services/word_service.dart';
 import '../providers/auth_provider.dart';
 import '../providers/dashboard_provider.dart';
-import '../providers/referentiel_provider.dart';
 import '../widgets/colonnes_etat_dialog.dart';
+import 'edt_form_screen.dart';
 import 'etat_filtre_screen.dart';
 import 'etat_liste_screen.dart';
 
@@ -39,12 +39,6 @@ Future<bool> ouvrirCreationEtat(BuildContext context) async {
             onTap: () => Navigator.pop(ctx, 'liste'),
           ),
           ListTile(
-            leading: const Icon(Icons.swap_horiz),
-            title: const Text('Changement de position'),
-            subtitle: const Text('Conserve la configuration actuelle'),
-            onTap: () => Navigator.pop(ctx, 'position'),
-          ),
-          ListTile(
             leading: const Icon(Icons.filter_alt),
             title: const Text('État Filtre'),
             subtitle: const Text(
@@ -62,9 +56,8 @@ Future<bool> ouvrirCreationEtat(BuildContext context) async {
     );
     return cree ?? false;
   }
-  final mode = choix == 'liste' ? ModeEtat.liste : ModeEtat.position;
   final cree = await Navigator.of(context).push<bool>(
-    MaterialPageRoute(builder: (_) => EtatListeScreen(mode: mode)),
+    MaterialPageRoute(builder: (_) => const EtatListeScreen(mode: ModeEtat.liste)),
   );
   return cree ?? false;
 }
@@ -99,42 +92,93 @@ class _EtatsScreenState extends State<EtatsScreen> {
     if (await ouvrirCreationEtat(context)) await _charger();
   }
 
+  /// Bouton « + » de l'onglet Etats : liste deroulante des creations.
+  Widget _boutonCreer() {
+    return PopupMenuButton<String>(
+      tooltip: 'Créer',
+      offset: const Offset(0, -220),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: const FloatingActionButton(
+        onPressed: null,
+        child: Icon(Icons.add),
+      ),
+      onSelected: (value) {
+        if (value == 'etat') {
+          _creerEtat();
+        } else if (value == 'mission') {
+          _missionActivites();
+        } else if (value == 'edt') {
+          _etablirEdt();
+        } else if (value == 'spa') {
+          _exporterSpa();
+        }
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem<String>(
+          value: 'etat',
+          child: ListTile(
+            leading: Icon(Icons.description_outlined),
+            title: Text('État'),
+            subtitle: Text('Liste ou état filtré'),
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'spa',
+          child: ListTile(
+            leading: Icon(Icons.person_off_outlined),
+            title: Text('SPA'),
+            subtitle: Text('Situation des personnels absents'),
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'mission',
+          child: ListTile(
+            leading: Icon(Icons.swap_horiz),
+            title: Text('Mission / activités'),
+            subtitle: Text('Changement de position'),
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'edt',
+          child: ListTile(
+            leading: Icon(Icons.schedule),
+            title: Text('Établir EDT'),
+            subtitle: Text('Formulaire + génération fichier'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Mission / activites : utilise le parcours « changement de position ».
+  Future<void> _missionActivites() async {
+    final cree = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => const EtatListeScreen(mode: ModeEtat.position),
+      ),
+    );
+    if (cree == true) await _charger();
+  }
+
+  /// Établir un emploi du temps : ouvre le formulaire complet.
+  Future<void> _etablirEdt() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const EdtFormScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    final perimetre = context.read<AuthProvider>().perimetreSectionId;
-    String nomPerimetre = "Escadron";
-    if (perimetre != null) {
-      final ref = context.read<ReferentielProvider>();
-      nomPerimetre = ref.sectionParId(perimetre)?.libelle ?? "Peloton";
-    }
     return Scaffold(
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButton: auth.peut('rapport.create') ? _boutonCreer() : null,
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (auth.peut('rapport.create'))
-            FilledButton.icon(
-              onPressed: _creerEtat,
-              icon: const Icon(Icons.playlist_add),
-              label: const Text('Creer un etat'),
-            ),
-          const SizedBox(height: 12),
-          Card(
-            color: Colors.blue.withValues(alpha: 0.1),
-            child: ListTile(
-              leading: const Icon(Icons.description, color: Colors.blue),
-              title: const Text('SPA'),
-              subtitle: Text(
-                'Situation des Personnels Absents de $nomPerimetre\n'
-                'Export PDF, Excel ou Word.',
-              ),
-              isThreeLine: true,
-              onTap: () => _exporterSpa(),
-            ),
-          ),
           const SizedBox(height: 12),
           Text(
-            'Historique de $nomPerimetre',
+            'Historique activités',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),

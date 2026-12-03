@@ -14,6 +14,7 @@ import '../providers/autorisation_provider.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/dossier_suivi_provider.dart';
 import '../providers/personnel_provider.dart';
+import '../providers/preferences_provider.dart';
 import '../providers/referentiel_provider.dart';
 import '../services/dossier_pdf_service.dart';
 import '../services/dossier_word_service.dart';
@@ -332,13 +333,13 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
                     _section(
                         'Donnees administratives',
                         [
-                          _ligne('N CIM', _p!.numeroCim),
-                          _ligne('CNI', _p!.cni),
-                          _ligne('NNI', _p!.nni),
-                          _ligne('Passeport', _p!.passeport),
-                          _ligne('MUGFCI', _p!.mugfci),
-                          _ligne('FPM', _p!.fpm),
-                          _ligne('CMU', _p!.cmu),
+                          _ligne('N CIM', _valeur(_p!.numeroCim)),
+                          _ligne('CNI', _valeur(_p!.cni)),
+                          _ligne('NNI', _valeur(_p!.nni)),
+                          _ligne('Passeport', _valeur(_p!.passeport)),
+                          _ligne('MUGFCI', _valeur(_p!.mugfci)),
+                          _ligne('FPM', _valeur(_p!.fpm)),
+                          _ligne('CMU', _valeur(_p!.cmu)),
                           _ligne('Livret matricule', _p!.livretMatricule),
                           _ligne('Dossier pension', _p!.dossierPension),
                           _ligne('Taille (m)', _p!.taille?.toString()),
@@ -438,6 +439,15 @@ class _PersonnelDetailScreenState extends State<PersonnelDetailScreen> {
         ],
       ),
     );
+  }
+
+  /// Valeur a afficher : masquee (« *** ») si la confidentialite est activee
+  /// pour l'utilisateur connecte.
+  String? _valeur(String? valeur) {
+    final masquage = context.watch<PreferencesProvider>().masquageDonneesConfidentielles;
+    if (!masquage) return valeur;
+    if (valeur == null || valeur.isEmpty) return null;
+    return '***';
   }
 
   Future<void> _ouvrirModification(PartiePersonnel partie) async {
